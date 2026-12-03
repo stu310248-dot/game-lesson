@@ -2,7 +2,7 @@ export const OUTFIELD_WALL = {
   centerX: 0,
   centerZ: 22,
   radius: 80,
-  height: 2.2
+  height: 2.8
 };
 export const MAX_FLY_BALL_CATCH_HEIGHT = 3.2;
 

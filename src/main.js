@@ -129,12 +129,21 @@ for (const x of [-2.2, 2.2]) {
 const wallCurve = [];
 for (let i = 0; i <= 70; i++) {
   const a = Math.PI + (Math.PI * i / 70);
-  wallCurve.push([Math.cos(a) * 80, 2.2, 22 + Math.sin(a) * 80]);
+  wallCurve.push([Math.cos(a) * 80, 2.8, 22 + Math.sin(a) * 80]);
 }
-line(wallCurve, mat(0x244a63), 0.48);
-for (let i = 0; i < 70; i += 2) {
-  const a = Math.PI + (Math.PI * i / 70);
-  box(field, 'wall-panel', [0.22, 2.1, 6.5], [Math.cos(a) * 80, 1.05, 22 + Math.sin(a) * 80], mat(i % 4 ? 0x164c70 : 0x1b5d80), false);
+line(wallCurve, mat(0xa6d7dc), 0.16);
+const wallPanelMaterials = [mat(0x123f59, 0.68), mat(0x18546d, 0.68)];
+for (let i = 0; i < 70; i++) {
+  const a = Math.PI + (Math.PI * (i + 0.5) / 70);
+  const panel = box(
+    field,
+    'wall-panel',
+    [3.8, 2.8, 0.58],
+    [Math.cos(a) * 80, 1.4, 22 + Math.sin(a) * 80],
+    wallPanelMaterials[i % wallPanelMaterials.length],
+    false
+  );
+  panel.rotation.y = a + Math.PI / 2;
 }
 for (const x of [-80, 80]) {
   const foulPole = cylinder(field, 0.14, 0.2, 12, [x, 6, 22], mat(0xf2d36b, 0.45), 12);
