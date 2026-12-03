@@ -145,10 +145,11 @@ export class MatchEngine {
 
   groundBallOut({ target = 'first', doublePlay = false } = {}) {
     if (this.gameOver) return false;
+    const [runnerOnFirst, runnerOnSecond, runnerOnThird] = this.bases;
     const forceAvailable = target === 'first' ||
-      (target === 'second' && this.bases[0]) ||
-      (target === 'third' && this.bases[1]) ||
-      (target === 'home' && this.bases[2]);
+      (target === 'second' && runnerOnFirst) ||
+      (target === 'third' && runnerOnFirst && runnerOnSecond) ||
+      (target === 'home' && runnerOnFirst && runnerOnSecond && runnerOnThird);
     if (!forceAvailable) {
       this.lastCall = '該壘沒有封殺跑者，無法完成封殺';
       this.emit();
@@ -156,8 +157,6 @@ export class MatchEngine {
     }
 
     if (doublePlay && target === 'second' && this.bases[0] && this.outs < 2) {
-      const runnerOnSecond = this.bases[1];
-      const runnerOnThird = this.bases[2];
       this.outs += 2;
       this.bases = [false, false, runnerOnThird || runnerOnSecond];
       this.balls = 0;
@@ -169,6 +168,9 @@ export class MatchEngine {
       return true;
     }
 
+    if (target === 'second') this.bases = [true, runnerOnSecond, runnerOnThird];
+    if (target === 'third') this.bases = [true, true, runnerOnThird];
+    if (target === 'home') this.bases = [true, true, true];
     this.batterNumber += 1;
     this.addOut('守備傳向' + ({ first: '一壘', second: '二壘', third: '三壘', home: '本壘' }[target]) + '完成封殺！');
     return true;

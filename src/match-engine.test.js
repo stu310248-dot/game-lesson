@@ -188,6 +188,34 @@ test('ground-ball double play requires a runner on first and fewer than two outs
   assert.equal(noRunner.outs, 0);
 });
 
+test('force outs require the full base chain and a lead-runner out keeps the batter safe', () => {
+  const secondWithoutRunnerOnFirst = createGame();
+  secondWithoutRunnerOnFirst.bases = [false, true, false];
+  assert.equal(secondWithoutRunnerOnFirst.groundBallOut({ target: 'second' }), false);
+
+  const thirdWithoutForceChain = createGame();
+  thirdWithoutForceChain.bases = [false, true, true];
+  assert.equal(thirdWithoutForceChain.groundBallOut({ target: 'third' }), false);
+
+  const homeWithoutLoadedBases = createGame();
+  homeWithoutLoadedBases.bases = [false, false, true];
+  assert.equal(homeWithoutLoadedBases.groundBallOut({ target: 'home' }), false);
+
+  const leadRunnerOut = createGame();
+  leadRunnerOut.bases = [true, false, false];
+  assert.equal(leadRunnerOut.groundBallOut({ target: 'second' }), true);
+  assert.equal(leadRunnerOut.outs, 1);
+  assert.equal(leadRunnerOut.batterNumber, 2);
+  assert.deepEqual(leadRunnerOut.bases, [true, false, false]);
+
+  const basesLoaded = createGame();
+  basesLoaded.bases = [true, true, true];
+  assert.equal(basesLoaded.groundBallOut({ target: 'home' }), true);
+  assert.equal(basesLoaded.outs, 1);
+  assert.equal(basesLoaded.batterNumber, 2);
+  assert.deepEqual(basesLoaded.bases, [true, true, true]);
+});
+
 test('a caught fly ball can score a runner from third as a sacrifice fly', () => {
   const game = createGame();
   game.bases = [false, false, true];

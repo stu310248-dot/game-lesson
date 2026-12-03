@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import '../styles.css';
 import { MatchEngine } from './match-engine.js';
+import { chooseGroundBallPlay, choosePrimaryFielder } from './defense-logic.js';
 import {
   calculateContactProfile,
   findOutfieldWallCrossing,
@@ -300,8 +301,16 @@ function makePlayer(teamMaterial, position, role = 'fielder') {
   return root;
 }
 const pitcher = makePlayer(redMat, [0, 0, 0], 'pitcher');
+pitcher.userData.positionRole = 'pitcher';
+pitcher.userData.positionLabel = '投手';
+pitcher.userData.fieldingSpeed = 13.5;
+pitcher.userData.reactionDelay = 0.12;
 const batter = makePlayer(blueMat, [-2.2, 0, 21.2], 'batter');
 const catcher = makePlayer(redMat, [0, 0, 25.5], 'catcher');
+catcher.userData.positionRole = 'catcher';
+catcher.userData.positionLabel = '捕手';
+catcher.userData.fieldingSpeed = 11.5;
+catcher.userData.reactionDelay = 0.16;
 const fielderPositions = [
   { role: 'thirdBase', label: '三壘手', position: [-10.5, 0, 5.2] },
   { role: 'firstBase', label: '一壘手', position: [10.5, 0, 5.2] },
@@ -317,6 +326,7 @@ const fielders = fielderPositions.map(({ role, label, position }) => {
   player.userData.positionLabel = label;
   return player;
 });
+const defensivePlayers = [...fielders, pitcher, catcher];
 
 // Visible base runners and simple automatic outfield pursuit.
 const runners = [0,1,2].map(() => makePlayer(blueMat, [0,-20,0], 'runner'));
@@ -334,7 +344,7 @@ let throwFielder = null;
 let selectedThrowBase = 'first';
 let selectedRunnerBase = 0;
 let runnerAggressive = false;
-let throwWasForceOut = true;
+let throwWillDoublePlay = false;
 let fieldingTarget = new THREE.Vector3();
 let fieldingStartedAt = 0;
 
@@ -348,32 +358,22 @@ function chooseFielderForBall() {
   );
   projected.x += ballVelocity.x * (1 - Math.exp(-0.1 * flightTime)) / 0.1;
   projected.z += ballVelocity.z * (1 - Math.exp(-0.075 * flightTime)) / 0.075;
+  projected.y = 0;
   projected.x = THREE.MathUtils.clamp(projected.x, -58, 58);
   projected.z = THREE.MathUtils.clamp(projected.z, -58, 15);
   fieldingTarget.copy(projected);
-  const outfieldRoles = ['leftField', 'centerField', 'rightField'];
-  // A normal fly ball can land well in front of the warning track. Keep the
-  // outfield responsibility wide enough that shallow and medium flies do not
-  // incorrectly select an infielder and leave the outfielder standing still.
-  const projectedToOutfield = projected.z < 8 || Math.abs(projected.x) > 18;
-  const candidates = fielders.filter(player => {
-    const isOutfielder = outfieldRoles.includes(player.userData.positionRole);
-    if (!isGroundBall && projectedToOutfield) return isOutfielder;
-    if (isGroundBall && projected.z > -22) return !isOutfielder;
-    return true;
-  });
-  const availableFielders = candidates.length ? candidates : fielders;
-  return availableFielders.reduce((best, player) => {
-    const routeDistance = player.position.distanceTo(projected);
-    const isOutfielder = outfieldRoles.includes(player.userData.positionRole);
-    const rolePenalty = isGroundBall && isOutfielder ? 0.65 : !isGroundBall && !isOutfielder ? 0.65 : 0;
-    const score = routeDistance / player.userData.fieldingSpeed + player.userData.reactionDelay + rolePenalty;
-    return !best || score < best.score ? { player, score } : best;
-  }, null)?.player || availableFielders[0];
+  const selectedRole = choosePrimaryFielder(defensivePlayers.map(player => ({
+    role: player.userData.positionRole,
+    x: player.position.x,
+    z: player.position.z,
+    fieldingSpeed: player.userData.fieldingSpeed,
+    reactionDelay: player.userData.reactionDelay
+  })), projected, isGroundBall);
+  return defensivePlayers.find(player => player.userData.positionRole === selectedRole) || fielders[0];
 }
 
 function resetFieldersToHome() {
-  fielders.forEach(player => {
+  defensivePlayers.forEach(player => {
     player.position.copy(player.userData.homePosition);
     player.rotation.y = 0;
     player.userData.fieldingState = 'ready';
@@ -1253,17 +1253,16 @@ function animate() {
       throwFielder.userData.arms.forEach(arm => { arm.rotation.z = -0.32; });
       throwFielder.userData.torso.rotation.z = 0;
       throwFielder = null;
-      const bases = match.snapshot().bases;
-      const forceAvailable = selectedThrowBase === 'first' ||
-        (selectedThrowBase === 'second' && bases[0]) ||
-        (selectedThrowBase === 'third' && bases[1]) ||
-        (selectedThrowBase === 'home' && bases[2]);
-      if (forceAvailable) {
-        match.batterNumber++;
-        match.addOut('守備傳向' + ({first:'一壘',second:'二壘',third:'三壘',home:'本壘'}[selectedThrowBase]) + '完成封殺！');
-        setHint('傳球封殺成功！');
-        actionTitle.textContent = '封殺成功！';
-        actionDescription.textContent = '你選擇的壘包有封殺機會，守備完成出局。';
+      const fieldingOut = match.groundBallOut({
+        target: selectedThrowBase,
+        doublePlay: throwWillDoublePlay
+      });
+      if (fieldingOut) {
+        const label = throwWillDoublePlay ? '雙殺守備！' : '封殺成功！';
+        throwWillDoublePlay = false;
+        setHint(label);
+        actionTitle.textContent = label;
+        actionDescription.textContent = '守備依跑者位置完成封殺，壘包狀態已更新。';
       } else {
         match.pitch({ contact: true, result: pendingHitKind, aggressive: false });
         setHint('傳球目標沒有封殺機會，打者安全上壘！');
@@ -1492,16 +1491,11 @@ function animate() {
           throwFielder = chasingFielder;
           throwStartedAt = now;
           const currentBases = match.snapshot().bases;
-          const forceTargets = [
-            { key: 'first', available: true },
-            { key: 'second', available: currentBases[0] },
-            { key: 'third', available: currentBases[1] },
-            { key: 'home', available: currentBases[2] }
-          ];
+          const defensivePlay = chooseGroundBallPlay(currentBases, match.outs);
           if (match.half === '上' && aiOpponentEnabled) {
-            const options = forceTargets.filter(target => target.available);
-            selectedThrowBase = options.length ? options[Math.floor(Math.random() * options.length)].key : 'first';
+            selectedThrowBase = defensivePlay.target;
           }
+          throwWillDoublePlay = selectedThrowBase === 'second' && currentBases[0] && match.outs < 2;
           document.querySelectorAll('.throw-target').forEach(btn => btn.classList.toggle('active', btn.dataset.base === selectedThrowBase));
           ball.position.set(throwFielder.position.x, 1.65, throwFielder.position.z);
           ball.visible = true;
