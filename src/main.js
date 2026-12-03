@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 import '../styles.css';
 import { MatchEngine } from './match-engine.js';
+import {
+  calculateContactProfile,
+  findOutfieldWallCrossing,
+  isCatchableFlyBall,
+  isFairOutfieldTerritory,
+  OUTFIELD_WALL
+} from './baseball-physics.js';
 
 const mount = document.querySelector('#gameViewport');
 const loading = document.querySelector('#loading');
@@ -301,9 +308,14 @@ let fieldingStartedAt = 0;
 
 function chooseFielderForBall() {
   const projected = ball.position.clone();
-  const horizontalVelocity = new THREE.Vector3(ballVelocity.x, 0, ballVelocity.z);
-  const projectionTime = isGroundBall ? 0.42 : 0.72;
-  projected.addScaledVector(horizontalVelocity, projectionTime);
+  const gravity = 17;
+  const flightTime = isGroundBall ? 0.42 : THREE.MathUtils.clamp(
+    (ballVelocity.y + Math.sqrt(ballVelocity.y ** 2 + 2 * gravity * Math.max(0, ball.position.y - 0.3))) / gravity,
+    0.12,
+    4.5
+  );
+  projected.x += ballVelocity.x * (1 - Math.exp(-0.1 * flightTime)) / 0.1;
+  projected.z += ballVelocity.z * (1 - Math.exp(-0.075 * flightTime)) / 0.075;
   projected.x = THREE.MathUtils.clamp(projected.x, -58, 58);
   projected.z = THREE.MathUtils.clamp(projected.z, -58, 15);
   fieldingTarget.copy(projected);
@@ -320,11 +332,10 @@ function chooseFielderForBall() {
   });
   const availableFielders = candidates.length ? candidates : fielders;
   return availableFielders.reduce((best, player) => {
-    const home = player.userData.homePosition;
-    const routeDistance = home.distanceTo(projected);
+    const routeDistance = player.position.distanceTo(projected);
     const isOutfielder = outfieldRoles.includes(player.userData.positionRole);
-    const rolePenalty = isGroundBall && isOutfielder ? 8 : !isGroundBall && !isOutfielder ? 6 : 0;
-    const score = routeDistance + rolePenalty;
+    const rolePenalty = isGroundBall && isOutfielder ? 0.65 : !isGroundBall && !isOutfielder ? 0.65 : 0;
+    const score = routeDistance / player.userData.fieldingSpeed + player.userData.reactionDelay + rolePenalty;
     return !best || score < best.score ? { player, score } : best;
   }, null)?.player || availableFielders[0];
 }
@@ -865,7 +876,13 @@ function resolveSwingContact() {
   const aimError = Math.hypot(ball.position.x - aimPoint.x, ball.position.y - aimPoint.y);
   const timingScore = THREE.MathUtils.clamp(1 - timingError / 4.0, 0, 1);
   const aimScore = THREE.MathUtils.clamp(1 - aimError / 1.65, 0, 1);
-  const quality = timingScore * 0.58 + aimScore * 0.42;
+  const contactProfile = calculateContactProfile(
+    timingScore,
+    aimScore,
+    aimPoint.y - ball.position.y,
+    pitchInZone
+  );
+  const { quality, launchAngle, exitSpeed } = contactProfile;
 
   pitchResolved = true;
   if (timingScore < 0.04 || aimScore < 0.04 || Math.random() > (0.12 + quality * 0.84)) {
@@ -883,12 +900,6 @@ function resolveSwingContact() {
     return;
   }
 
-  // Contact physics: swing timing and bat sweet-spot alignment determine exit speed and launch angle.
-  const verticalAim = aimPoint.y - ball.position.y;
-  const launchAngle = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(
-    12 + verticalAim * 17 + (timingScore - 0.5) * 8, 4, 48
-  ));
-  const exitSpeed = 25 + quality * 17;
   const sprayAngle = THREE.MathUtils.clamp(
     (aimPoint.x - ball.position.x) * 0.13 + (Math.random() - 0.5) * (0.22 - quality * 0.12),
     -0.62, 0.62
@@ -924,7 +935,9 @@ function resolveSwingContact() {
       ? '全壘打！球飛越外野！'
       : `${chasingFielder.userData.positionLabel} 正追球！`);
   actionTitle.textContent = kind === 'homer' ? 'HOME RUN！全壘打' : kind === 'double' ? '二壘安打！' : kind === 'triple' ? '三壘安打！' : isGroundBall ? '滾地球！' : '安打機會！';
-  actionDescription.textContent = '擊球方向與高度依準星落點和揮棒時機計算。';
+  actionDescription.textContent = pitchInZone
+    ? '擊球品質依揮棒時機與準星落點計算。'
+    : '壞球帶外揮擊，擊球不紮實，球速與飛行高度降低。';
   hitMessageTimer = 2.8;
 }
 
@@ -1290,11 +1303,12 @@ function animate() {
       camera.position.lerp(followPosition, Math.min(1, dt * 1.8));
       controlsTarget.lerp(followTarget, Math.min(1, dt * 2.8));
       camera.lookAt(controlsTarget);
-      const fairTerritory = Math.abs(ball.position.x) <= Math.max(2.5, (22 - ball.position.z) * 1.02);
-      if (pendingHitKind === 'homer' && !homerResolved && fairTerritory && Math.hypot(ball.position.x, ball.position.z - 22) >= 79.5 && ball.position.y > 2.2) {
+      const wallCrossing = findOutfieldWallCrossing(previousBallPosition, ball.position);
+      const fairWallCrossing = wallCrossing && isFairOutfieldTerritory(wallCrossing.x, wallCrossing.z);
+      if (fairWallCrossing && wallCrossing.y > OUTFIELD_WALL.height && !homerResolved) {
         homerResolved = true;
         catchResolved = true;
-        const burstOrigin = ball.position.clone();
+        const burstOrigin = new THREE.Vector3(wallCrossing.x, wallCrossing.y, wallCrossing.z);
         for (let n = 0; n < 24; n++) {
           const material = new THREE.MeshBasicMaterial({
             color: [0xffd166, 0xff6b6b, 0x75d5ff, 0xffffff][n % 4],
@@ -1316,6 +1330,19 @@ function animate() {
         actionDescription.textContent = '球越過全壘打牆，煙火慶祝！';
         hitMessageTimer = 3.2;
         if (match.gameOver) document.querySelector('#pitchBtn').disabled = true;
+      } else if (fairWallCrossing && wallCrossing.y <= OUTFIELD_WALL.height) {
+        const wallNormal = new THREE.Vector3(
+          wallCrossing.x - OUTFIELD_WALL.centerX,
+          0,
+          wallCrossing.z - OUTFIELD_WALL.centerZ
+        ).normalize();
+        ball.position.set(
+          wallCrossing.x - wallNormal.x * 0.12,
+          Math.max(0.28, wallCrossing.y),
+          wallCrossing.z - wallNormal.z * 0.12
+        );
+        const outwardSpeed = ballVelocity.dot(wallNormal);
+        if (outwardSpeed > 0) ballVelocity.addScaledVector(wallNormal, -1.45 * outwardSpeed);
       }
       // A home run resolves the play immediately; do not continue fielding or physics updates.
       if (ballMode === 'hit') {
@@ -1392,8 +1419,8 @@ function animate() {
           });
         }
         const horizontalDistance = Math.hypot(ball.position.x - chasingFielder.position.x, ball.position.z - chasingFielder.position.z);
-        if (!isGroundBall && pendingHitKind !== 'homer' && !catchResolved && hasReacted &&
-            ballAge > 0.35 && ball.position.y > 1.25 && horizontalDistance < 2.2) {
+        if (!isGroundBall && !catchResolved && hasReacted &&
+          ballAge > 0.35 && isCatchableFlyBall(ball.position.y) && horizontalDistance < 2.2) {
           catchResolved = true;
           ball.visible = false; ballMode = 'idle';
           ballVelocity.set(0, 0, 0);

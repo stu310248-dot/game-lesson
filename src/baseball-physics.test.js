@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  calculateContactProfile,
+  findOutfieldWallCrossing,
+  isCatchableFlyBall,
+  isFairOutfieldTerritory,
+  OUTFIELD_WALL
+} from './baseball-physics.js';
+
+test('fair balls crossing above the outfield wall have a precise crossing point', () => {
+  const crossing = findOutfieldWallCrossing(
+    { x: 0, y: 8, z: -57 },
+    { x: 0, y: 6, z: -61 }
+  );
+
+  assert.ok(crossing);
+  assert.equal(crossing.y, 7.5);
+  assert.equal(crossing.z, -58);
+  assert.equal(isFairOutfieldTerritory(crossing.x, crossing.z), true);
+  assert.ok(crossing.y > OUTFIELD_WALL.height);
+});
+
+test('wall crossing detects low balls for a wall rebound instead of a home run', () => {
+  const crossing = findOutfieldWallCrossing(
+    { x: 0, y: 1, z: -57 },
+    { x: 0, y: 1, z: -61 }
+  );
+
+  assert.ok(crossing);
+  assert.ok(crossing.y < OUTFIELD_WALL.height);
+});
+
+test('fly-ball catches require a reachable height', () => {
+  assert.equal(isCatchableFlyBall(2), true);
+  assert.equal(isCatchableFlyBall(4), false);
+});
+
+test('out-of-zone contact is weak even with perfect timing and aim', () => {
+  const strikeContact = calculateContactProfile(1, 1, 2, true);
+  const chaseContact = calculateContactProfile(1, 1, 2, false);
+
+  assert.ok(chaseContact.quality < strikeContact.quality);
+  assert.ok(chaseContact.exitSpeed < strikeContact.exitSpeed);
+  assert.ok(chaseContact.launchAngle < strikeContact.launchAngle);
+  assert.ok(chaseContact.launchAngle <= 16 * Math.PI / 180);
+});
+
+test('in-zone contact quality still rewards timing and bat alignment', () => {
+  const solidContact = calculateContactProfile(1, 1, 0, true);
+  const mishit = calculateContactProfile(0.2, 0.2, 0, true);
+
+  assert.ok(solidContact.quality > mishit.quality);
+  assert.ok(solidContact.exitSpeed > mishit.exitSpeed);
+});
