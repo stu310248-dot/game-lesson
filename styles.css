@@ -106,3 +106,35 @@ kbd{font:600 10px "Barlow Condensed",sans-serif;padding:2px 5px;border:1px solid
 .steal-button:disabled{opacity:.4;cursor:not-allowed}
 .runner-status{color:#91a9c0;font-size:10px;margin-left:4px}
 @media(max-width:650px){.runner-controls{width:100%;order:7}.runner-status{width:100%;margin:0}}
+
+.viewport-wrap{isolation:isolate}
+.camera-menu{position:absolute;z-index:6;top:56px;left:14px;color:#eaf4fc}
+.camera-menu>summary{list-style:none;display:flex;align-items:center;justify-content:center;min-width:76px;height:34px;padding:0 12px;border:1px solid #45627b;border-radius:8px;background:#071626e8;font-size:11px;cursor:pointer;backdrop-filter:blur(8px)}
+.camera-menu>summary::-webkit-details-marker,.control-deck-summary::-webkit-details-marker{display:none}
+.camera-menu>summary::after{content:'⌄';margin-left:8px;color:#83cfff;font-size:15px}
+.camera-menu[open] .camera-buttons{width:min(540px,calc(100vw - 56px));margin-top:6px;padding:8px;border:1px solid #45627b;border-radius:10px;background:#071626ed;backdrop-filter:blur(10px)}
+.in-game-action-row{position:absolute;z-index:5;right:14px;bottom:31px;left:14px;margin:0;padding:10px 12px;border:1px solid #45627b;border-radius:12px;background:#071626e8;backdrop-filter:blur(9px)}
+.in-game-action-row .action-copy{min-width:0}
+.in-game-action-row .action-copy span{max-width:48ch;line-height:1.45}
+.control-deck{padding:0;overflow:hidden}
+.control-deck-summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:0 16px;color:#d9ecff;cursor:pointer}
+.control-deck-summary b{font-size:12px}
+.control-deck-summary span{font-size:10px;color:#819bb5}
+.control-deck-summary::after{content:'＋';color:#83cfff;font-size:16px}
+.control-deck[open]>.control-deck-summary{border-bottom:1px solid #21384f}
+.control-deck[open]>.control-deck-summary::after{content:'−'}
+.control-deck-content{padding:12px 22px 13px}
+@media(max-width:650px){
+	.camera-menu{top:51px;left:8px}
+	.camera-menu[open] .camera-buttons{width:calc(100vw - 38px);grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:5px;padding:6px}
+	.camera-menu .camera-btn{height:38px;padding:0 2px;font-size:9px}
+	.camera-menu .camera-btn span{font-size:12px}
+	.field-hint{top:9px;right:8px;max-width:55%;padding:7px 8px}
+	.in-game-action-row{right:7px;bottom:23px;left:7px;display:grid;grid-template-columns:minmax(0,1fr);gap:5px;padding:7px 8px}
+	.in-game-action-row .action-copy b{margin:2px 0;font-size:12px}
+	.in-game-action-row .action-copy span{display:none}
+	.in-game-action-row .action-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:5px}
+	.in-game-action-row .action-buttons button{min-width:0;padding:0 5px;height:36px;font-size:10px;white-space:nowrap}
+	.viewport-bottom{padding:5px 8px;font-size:7px;letter-spacing:.8px}
+	.control-deck-content{padding:0 12px 11px}
+}

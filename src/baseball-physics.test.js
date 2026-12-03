@@ -5,7 +5,8 @@ import {
   findOutfieldWallCrossing,
   isCatchableFlyBall,
   isFairOutfieldTerritory,
-  OUTFIELD_WALL
+  OUTFIELD_WALL,
+  resolveGroundContact
 } from './baseball-physics.js';
 
 test('fair balls crossing above the outfield wall have a precise crossing point', () => {
@@ -34,6 +35,16 @@ test('wall crossing detects low balls for a wall rebound instead of a home run',
 test('fly-ball catches require a reachable height', () => {
   assert.equal(isCatchableFlyBall(2), true);
   assert.equal(isCatchableFlyBall(4), false);
+});
+
+test('pitch ground contact clamps the ball and only allows a soft rebound', () => {
+  const rebound = resolveGroundContact(0.1, -6);
+  const roller = resolveGroundContact(0.1, -1);
+  const airborne = resolveGroundContact(1, -1);
+
+  assert.deepEqual(rebound, { height: 0.28, verticalSpeed: 1.5, collided: true });
+  assert.deepEqual(roller, { height: 0.28, verticalSpeed: 0, collided: true });
+  assert.deepEqual(airborne, { height: 1, verticalSpeed: -1, collided: false });
 });
 
 test('out-of-zone contact is weak even with perfect timing and aim', () => {

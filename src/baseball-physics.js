@@ -5,6 +5,19 @@ export const OUTFIELD_WALL = {
   height: 2.8
 };
 export const MAX_FLY_BALL_CATCH_HEIGHT = 3.2;
+export const BALL_FLOOR_HEIGHT = 0.28;
+
+export function resolveGroundContact(height, verticalSpeed) {
+  if (height >= BALL_FLOOR_HEIGHT) {
+    return { height, verticalSpeed, collided: false };
+  }
+
+  return {
+    height: BALL_FLOOR_HEIGHT,
+    verticalSpeed: Math.abs(verticalSpeed) > 1.8 ? Math.abs(verticalSpeed) * 0.25 : 0,
+    collided: true
+  };
+}
 
 export function isCatchableFlyBall(height) {
   return height > 1.25 && height < MAX_FLY_BALL_CATCH_HEIGHT;

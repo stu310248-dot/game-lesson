@@ -6,7 +6,8 @@ import {
   findOutfieldWallCrossing,
   isCatchableFlyBall,
   isFairOutfieldTerritory,
-  OUTFIELD_WALL
+  OUTFIELD_WALL,
+  resolveGroundContact
 } from './baseball-physics.js';
 
 const mount = document.querySelector('#gameViewport');
@@ -127,24 +128,46 @@ for (const x of [-2.2, 2.2]) {
 
 // Outfield wall.
 const wallCurve = [];
-for (let i = 0; i <= 70; i++) {
-  const a = Math.PI + (Math.PI * i / 70);
-  wallCurve.push([Math.cos(a) * 80, 2.8, 22 + Math.sin(a) * 80]);
-}
-line(wallCurve, mat(0xa6d7dc), 0.16);
-const wallPanelMaterials = [mat(0x123f59, 0.68), mat(0x18546d, 0.68)];
-for (let i = 0; i < 70; i++) {
-  const a = Math.PI + (Math.PI * (i + 0.5) / 70);
-  const panel = box(
-    field,
-    'wall-panel',
-    [3.8, 2.8, 0.58],
-    [Math.cos(a) * 80, 1.4, 22 + Math.sin(a) * 80],
-    wallPanelMaterials[i % wallPanelMaterials.length],
-    false
+const wallVertices = [];
+const wallIndices = [];
+const wallSegments = 96;
+for (let i = 0; i <= wallSegments; i++) {
+  const angle = Math.PI + Math.PI * i / wallSegments;
+  const x = Math.cos(angle);
+  const z = 22 + Math.sin(angle) * 80;
+  wallCurve.push([x * 80, OUTFIELD_WALL.height, z]);
+  wallVertices.push(
+    x * 79.6, 0, 22 + Math.sin(angle) * 79.6,
+    x * 80.4, 0, 22 + Math.sin(angle) * 80.4,
+    x * 79.6, OUTFIELD_WALL.height, 22 + Math.sin(angle) * 79.6,
+    x * 80.4, OUTFIELD_WALL.height, 22 + Math.sin(angle) * 80.4
   );
-  panel.rotation.y = a + Math.PI / 2;
 }
+const addWallQuad = (a, b, c, d) => wallIndices.push(a, b, d, b, c, d);
+for (let i = 0; i < wallSegments; i++) {
+  const start = i * 4;
+  const next = start + 4;
+  addWallQuad(start, next, next + 2, start + 2);
+  addWallQuad(start + 1, start + 3, next + 3, next + 1);
+  addWallQuad(start + 2, next + 2, next + 3, start + 3);
+  addWallQuad(start, start + 1, next + 1, next);
+}
+addWallQuad(0, 2, 3, 1);
+const wallEnd = wallSegments * 4;
+addWallQuad(wallEnd, wallEnd + 1, wallEnd + 3, wallEnd + 2);
+const wallGeometry = new THREE.BufferGeometry();
+wallGeometry.setAttribute('position', new THREE.Float32BufferAttribute(wallVertices, 3));
+wallGeometry.setIndex(wallIndices);
+wallGeometry.computeVertexNormals();
+const outfieldWall = new THREE.Mesh(
+  wallGeometry,
+  new THREE.MeshStandardMaterial({ color: 0x16506a, roughness: 0.68, side: THREE.DoubleSide })
+);
+outfieldWall.name = 'outfield-wall';
+outfieldWall.castShadow = true;
+outfieldWall.receiveShadow = true;
+field.add(outfieldWall);
+line(wallCurve, mat(0xa6d7dc), 0.16);
 for (const x of [-80, 80]) {
   const foulPole = cylinder(field, 0.14, 0.2, 12, [x, 6, 22], mat(0xf2d36b, 0.45), 12);
   foulPole.castShadow = true;
@@ -1000,7 +1023,10 @@ resizeObserver.observe(mount);
 resize();
 updateStaminaUI();
 
-document.querySelectorAll('.camera-btn').forEach(btn => btn.addEventListener('click', () => setView(btn.dataset.view)));
+document.querySelectorAll('.camera-btn').forEach(btn => btn.addEventListener('click', () => {
+  setView(btn.dataset.view);
+  document.querySelector('#cameraMenu').open = false;
+}));
 document.querySelector('#pitchBtn').addEventListener('click', () => {
   if (match.half === '上' && aiOpponentEnabled) return;
   nextPitch();
@@ -1270,6 +1296,13 @@ function animate() {
       const dropAcceleration = activePitchType === 'curve' ? 4.0 : activePitchType === 'splitter' ? 2.6 : activePitchType === 'sinker' ? 1.6 : 0.8;
       ballVelocity.y -= dropAcceleration * dt;
       ballVelocity.multiplyScalar(Math.exp(-0.018 * dt));
+      const pitchGroundContact = resolveGroundContact(ball.position.y, ballVelocity.y);
+      if (pitchGroundContact.collided) {
+        ball.position.y = pitchGroundContact.height;
+        ballVelocity.y = pitchGroundContact.verticalSpeed;
+        ballVelocity.x *= Math.exp(-0.18 * dt);
+        ballVelocity.z *= Math.exp(-0.18 * dt);
+      }
     }
     // AI batter decision in the bottom half: swing at most pitches in-zone and sometimes chase.
     if (ballMode === 'pitch' && aiOpponentEnabled &&
