@@ -1,97 +1,3431 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#071426">
-  <meta name="description" content="鑽石棒球場 3D - 可操作的 3D 棒球遊戲開發原型">
-  <title>棒球殿堂風格 3D 棒球手遊</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>DIAMOND BASEBALL 3D</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800;900&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #07101f;
+      font-family: 'Inter', 'Noto Sans TC', system-ui, -apple-system, sans-serif;
+      color: #f8fafc;
+      touch-action: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+    }
+
+    #canvas-container canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* 玻璃擬態浮動面板 */
+    .hud-glass {
+      background: rgba(10, 18, 34, 0.72);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.38);
+    }
+
+    /* 迷你壘包菱形 */
+    .mini-diamond {
+      position: relative;
+      width: 48px;
+      height: 48px;
+      flex-shrink: 0;
+    }
+
+    .mini-base {
+      position: absolute;
+      width: 13px;
+      height: 13px;
+      background: rgba(148, 163, 184, 0.28);
+      border: 1.5px solid rgba(226, 232, 240, 0.55);
+      transform: translate(-50%, -50%) rotate(45deg);
+      border-radius: 2px;
+      transition: all 0.2s ease;
+      cursor: pointer;
+    }
+
+    .mini-base.occupied {
+      background: #facc15;
+      border-color: #fef08a;
+      box-shadow: 0 0 10px rgba(250, 204, 21, 0.85);
+    }
+
+    .mini-base.base-2 { top: 24%; left: 50%; }
+    .mini-base.base-3 { top: 56%; left: 20%; }
+    .mini-base.base-1 { top: 56%; left: 80%; }
+
+    /* 好球壞球出局指示燈 */
+    .count-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 9999px;
+      background: rgba(148, 163, 184, 0.25);
+      transition: all 0.18s ease;
+    }
+    .count-dot.ball-on { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+    .count-dot.strike-on { background: #facc15; box-shadow: 0 0 8px #facc15; }
+    .count-dot.out-on { background: #ef4444; box-shadow: 0 0 8px #ef4444; }
+
+    /* 好球帶準心與進壘縮圈覆蓋層 */
+    #strike-zone-overlay {
+      position: fixed;
+      left: 50%;
+      top: 52%;
+      transform: translate(-50%, -50%);
+      width: min(36vw, 196px);
+      height: min(44vw, 238px);
+      border: 1.5px dashed rgba(255, 255, 255, 0.32);
+      border-radius: 10px;
+      pointer-events: none;
+      z-index: 12;
+      transition: opacity 0.25s ease;
+      box-shadow: inset 0 0 18px rgba(56, 189, 248, 0.08);
+    }
+
+    #strike-zone-grid {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+    }
+
+    #strike-zone-grid div {
+      border: 0.5px solid rgba(255, 255, 255, 0.1);
+    }
+
+    #aim-reticle {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 34px;
+      height: 34px;
+      transform: translate(-50%, -50%);
+      border: 2px solid #38bdf8;
+      border-radius: 9999px;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.75);
+      pointer-events: none;
+      transition: border-color 0.12s ease;
+    }
+
+    #aim-reticle::before,
+    #aim-reticle::after {
+      content: '';
+      position: absolute;
+      background: rgba(56, 189, 248, 0.9);
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+    }
+    #aim-reticle::before { width: 12px; height: 2px; }
+    #aim-reticle::after { width: 2px; height: 12px; }
+
+    #pitch-landing-ring {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 44px;
+      height: 44px;
+      transform: translate(-50%, -50%) scale(2.2);
+      border: 3px solid #facc15;
+      border-radius: 9999px;
+      opacity: 0;
+      pointer-events: none;
+      box-shadow: 0 0 14px rgba(250, 204, 21, 0.7);
+      will-change: transform, opacity, border-color;
+    }
+
+    #pitch-landing-ring .ring-dot {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 6px;
+      height: 6px;
+      border-radius: 9999px;
+      background: currentColor;
+      transform: translate(-50%, -50%);
+    }
+
+    /* 主動按鈕與視覺回饋 */
+    .btn-primary-action {
+      background: linear-gradient(135deg, #f59e0b 0%, #ef4444 100%);
+      border: 2px solid rgba(254, 240, 138, 0.65);
+      box-shadow: 0 8px 24px rgba(239, 68, 68, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      transition: transform 0.08s ease, box-shadow 0.12s ease, filter 0.12s ease;
+    }
+
+    .btn-primary-action:active,
+    .btn-primary-action.btn-flash {
+      transform: scale(0.92);
+      filter: brightness(1.22);
+      box-shadow: 0 0 28px rgba(250, 204, 21, 0.9);
+    }
+
+    .btn-pitch-action {
+      background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%);
+      border: 2px solid rgba(186, 230, 253, 0.7);
+      box-shadow: 0 8px 24px rgba(37, 99, 235, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      transition: transform 0.08s ease, box-shadow 0.12s ease, filter 0.12s ease;
+    }
+
+    .btn-pitch-action:active,
+    .btn-pitch-action.btn-flash {
+      transform: scale(0.92);
+      filter: brightness(1.22);
+      box-shadow: 0 0 28px rgba(56, 189, 248, 0.95);
+    }
+
+    /* 守備菱形傳球盤 */
+    .throw-diamond {
+      position: relative;
+      width: 156px;
+      height: 156px;
+    }
+
+    .throw-base-btn {
+      position: absolute;
+      width: 56px;
+      height: 48px;
+      transform: translate(-50%, -50%);
+      border-radius: 14px;
+      font-weight: 800;
+      font-size: 13px;
+      line-height: 1.15;
+      background: linear-gradient(145deg, rgba(30, 41, 59, 0.92), rgba(15, 23, 42, 0.95));
+      border: 2px solid rgba(56, 189, 248, 0.65);
+      color: #f8fafc;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+      transition: all 0.12s ease;
+      cursor: pointer;
+    }
+
+    .throw-base-btn:hover:not(:disabled) {
+      border-color: #facc15;
+      background: linear-gradient(145deg, #1d4ed8, #1e3a8a);
+    }
+
+    .throw-base-btn:active:not(:disabled),
+    .throw-base-btn.queued {
+      transform: translate(-50%, -50%) scale(0.93);
+      border-color: #facc15;
+      background: linear-gradient(145deg, #d97706, #b45309);
+      box-shadow: 0 0 18px rgba(250, 204, 21, 0.8);
+    }
+
+    .throw-base-btn:disabled {
+      opacity: 0.45;
+      border-color: rgba(148, 163, 184, 0.3);
+      cursor: not-allowed;
+    }
+
+    .throw-2B { top: 18%; left: 50%; }
+    .throw-3B { top: 50%; left: 16%; }
+    .throw-1B { top: 50%; left: 84%; }
+    .throw-HB { top: 82%; left: 50%; }
+
+    /* 播報橫幅 */
+    #callout-banner {
+      position: fixed;
+      top: 15%;
+      left: 50%;
+      transform: translate(-50%, -14px) scale(0.95);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 30;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+
+    #callout-banner.show {
+      opacity: 1;
+      transform: translate(-50%, 0) scale(1);
+    }
+
+    /* AI 投球倒數膠囊 */
+    #ai-windup-pill {
+      position: fixed;
+      top: 11%;
+      left: 50%;
+      transform: translate(-50%, -8px);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 25;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+
+    #ai-windup-pill.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    /* 教練側滑選單 */
+    #coach-drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: min(92vw, 390px);
+      height: 100%;
+      z-index: 50;
+      transform: translateX(102%);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #coach-drawer.open {
+      transform: translateX(0);
+    }
+
+    /* 手機左側相對位移瞄準觸控區（僅吃觸控，絕不攔截滑鼠） */
+    #mobile-aim-pad {
+      position: fixed;
+      left: 0;
+      top: 90px;
+      bottom: 120px;
+      width: 44%;
+      z-index: 8;
+      pointer-events: none;
+    }
+
+    @media (hover: none) and (pointer: coarse) {
+      #mobile-aim-pad {
+        pointer-events: auto;
+      }
+    }
+
+    /* 自訂捲軸 */
+    .thin-scroll::-webkit-scrollbar { width: 5px; }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 999px;
+    }
+  </style>
 </head>
 <body>
-  <main class="app-shell">
-    <header class="topbar">
-      <a class="brand" href="#" aria-label="鑽石棒球場 3D">
-        <span class="brand-mark">◆</span>
-        <span><b>DIAMOND</b><small>BASEBALL 3D</small></span>
-      </a>
-      <div class="build-tag"><i></i> DEVELOPMENT BUILD <span>PHASE 02</span></div>
-      <button id="soundToggle" class="icon-button" aria-label="開啟音效" title="開啟音效">🔊</button>
-      <button id="fullscreenBtn" class="icon-button" aria-label="切換全螢幕" title="全螢幕">⛶</button>
-    </header>
+  <!-- 3D 球場渲染容器 -->
+  <div id="canvas-container"></div>
 
-    <section class="scoreboard" aria-label="即時比分">
-      <div class="team-block"><span class="team-symbol red">R</span><div><small>客場 AWAY</small><b id="awayTeamName">赤隼隊</b></div></div>
-      <div class="score-center">
-        <div class="inning"><span id="inningLabel">▲ 1 局上</span><span class="live-dot">LIVE</span></div>
-        <div class="score"><strong id="awayScore">0</strong><span>:</span><strong id="homeScore">0</strong></div>
-        <div class="count"><span>B <b id="balls">0</b></span><span>S <b id="strikes">0</b></span><span>O <b id="outs">0</b></span></div>
+  <!-- 載入遮罩 -->
+  <div id="loading-overlay" class="fixed inset-0 z-[70] flex flex-col items-center justify-center bg-slate-950/95 transition-opacity duration-300">
+    <div class="w-12 h-12 rounded-full border-4 border-sky-400/30 border-t-amber-400 animate-spin mb-4"></div>
+    <p class="text-lg font-extrabold tracking-wider text-white">正在建構 3D 棒球場…</p>
+    <p class="text-xs text-slate-400 mt-1">載入草皮、全壘打牆與 9 人守備系統</p>
+  </div>
+
+  <!-- 開局畫面（選擇隊伍與難度後開始對戰 AI） -->
+  <div id="start-overlay" class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-4">
+    <div class="hud-glass w-full max-w-md rounded-3xl p-6 text-center border border-slate-600/40">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-bold mb-3">
+        ⚾ 3D 職棒對戰模擬
       </div>
-      <div class="team-block away"><div><small>主場 HOME</small><b id="homeTeamName">藍焰隊</b></div><span class="team-symbol">B</span></div>
-    </section>
+      <h1 class="text-3xl sm:text-4xl font-black tracking-tight text-white">
+        DIAMOND <span class="text-amber-400">BASEBALL</span> 3D
+      </h1>
+      <p class="text-xs sm:text-sm text-slate-300 mt-2">
+        支援滑鼠右鍵 / 左鍵 / 空白鍵零延遲揮棒與投球、9 人動態守備與外野長打系統
+      </p>
 
-    <section class="viewport-wrap">
-      <div id="gameViewport" aria-label="互動式 3D 棒球場"></div>
-      <div class="view-chip"><span class="view-dot"></span><span id="viewName">全場視角</span></div>
-      <div class="field-hint" id="fieldHint">滑鼠移動瞄準；球進來時按左鍵揮棒</div>
-      <div id="aimCursor" class="aim-cursor" aria-hidden="true"></div>
-      <details class="camera-menu" id="cameraMenu">
-        <summary aria-label="切換球場鏡頭">鏡頭</summary>
-        <div class="camera-buttons" role="group" aria-label="球場視角">
-          <button class="camera-btn" data-view="broadcast"><span>▦</span>全場</button>
-          <button class="camera-btn active" data-view="batter"><span>◉</span>打擊</button>
-          <button class="camera-btn" data-view="pitcher"><span>◎</span>投球</button>
-          <button class="camera-btn" data-view="field"><span>◇</span>守備</button>
-          <button class="camera-btn" data-view="runner"><span>➤</span>跑壘</button>
-        </div>
-      </details>
-      <div class="action-row in-game-action-row">
-        <div class="action-copy"><small id="controlRole">玩家打擊 · AI 投球</small><b id="actionTitle">準備開始練習</b><span id="actionDescription">按下投球，等待球進入打擊區，再抓準時機揮棒。</span></div>
-        <div class="action-buttons">
-          <button id="pitchBtn" class="secondary-btn"><span>↗</span> 投球</button>
-          <button id="swingBtn" class="primary-btn"><span>⚡</span> 揮棒</button>
+      <!-- 選擇攻守陣營 -->
+      <div class="mt-5 text-left">
+        <p class="text-xs font-bold text-slate-400 mb-2">選擇你的球隊</p>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button id="side-btn-away" onclick="selectPlayerSide('away')" class="p-3 rounded-2xl border-2 border-rose-400 bg-rose-500/20 text-left transition">
+            <div class="text-sm font-black text-white">🦅 赤隼隊（客場）</div>
+            <div class="text-[11px] text-rose-200 mt-0.5">一局上先攻打擊</div>
+          </button>
+          <button id="side-btn-home" onclick="selectPlayerSide('home')" class="p-3 rounded-2xl border border-slate-600 bg-slate-800/60 text-left transition hover:border-sky-400">
+            <div class="text-sm font-black text-white">🔥 藍焰隊（主場）</div>
+            <div class="text-[11px] text-sky-200 mt-0.5">一局上先守投球</div>
+          </button>
         </div>
       </div>
-      <div class="loading" id="loading"><div class="loader"></div><b>正在建構球場</b><span>載入 3D 場景與球員模型…</span></div>
-      <div class="viewport-bottom"><span>3D MATCH ENGINE <b>•</b> REAL-TIME SCENE</span><span>THREE.JS</span></div>
-    </section>
 
-    <details class="control-deck">
-      <summary class="control-deck-summary"><b>比賽設定與進階操作</b><span>球隊、投手、跑壘</span></summary>
-      <div class="control-deck-content">
-      <div class="league-tools" aria-label="模式與球隊設定">
-        <label>比賽模式<select id="gameMode">
-          <option value="quick">快速比賽・九局</option>
-          <option value="league">職業聯賽・九局</option>
-          <option value="playoff">季後賽・晉級制</option>
-          <option value="series">三戰兩勝系列賽</option>
-          <option value="development">球員培養賽</option>
-        </select></label>
-        <label>客場<select id="awayTeamSelect"></select></label>
-        <label>主場<select id="homeTeamSelect"></select></label>
-        <button id="applyMatchSetup" class="secondary-btn" type="button">套用賽事設定</button>
-        <button id="autoGameBtn" class="secondary-btn" type="button">自動比賽</button>
+      <!-- 選擇難度 -->
+      <div class="mt-4 text-left">
+        <p class="text-xs font-bold text-slate-400 mb-2">打擊與守備難度</p>
+        <div class="grid grid-cols-3 gap-2">
+          <button id="start-diff-easy" onclick="setDifficulty('easy')" class="py-2 px-2 rounded-xl border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition">
+            🌟 輕鬆爽打
+          </button>
+          <button id="start-diff-normal" onclick="setDifficulty('normal')" class="py-2 px-2 rounded-xl border-2 border-amber-400 bg-amber-500/20 text-xs font-bold text-amber-200 transition">
+            ⚖️ 平衡標準
+          </button>
+          <button id="start-diff-pro" onclick="setDifficulty('pro')" class="py-2 px-2 rounded-xl border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition">
+            🔥 職棒挑戰
+          </button>
+        </div>
       </div>
-      <div class="player-card-strip" aria-label="目前球員能力">
-        <div><small>PLAYER CARD</small><b id="activePlayerName">陳曜廷</b><span id="activePlayerRole">先發投手・LV 12</span></div>
-        <span>球速 <strong id="playerSpeed">156</strong></span>
-        <span>控球 <strong id="playerControl">82</strong></span>
-        <span>體力 <strong id="playerCondition">100</strong></span>
-        <span>EXP <strong id="playerXp">0</strong></span>
-        <span>訓練點 <strong id="trainingPoints">3</strong></span>
-        <button id="speedTrainingBtn" class="mini-control" type="button">球速訓練</button>
-        <button id="controlTrainingBtn" class="mini-control" type="button">控球訓練</button>
-        <button id="recoveryTrainingBtn" class="mini-control" type="button">體能恢復</button>
+
+      <button id="btn-start-match" onclick="startMatch()" class="btn-primary-action w-full mt-6 py-3.5 rounded-2xl text-base font-black text-white tracking-wide cursor-pointer">
+        ▶ 開始比賽（對戰 AI）
+      </button>
+
+      <p class="text-[11px] text-slate-400 mt-3">
+        提示：進壘縮圈變 <span class="text-emerald-400 font-bold">亮綠色</span> 時按下滑鼠右鍵 / 左鍵 / 空白鍵擊球！
+      </p>
+    </div>
+  </div>
+
+  <!-- 比賽結束結算畫面 -->
+  <div id="gameover-overlay" class="fixed inset-0 z-[65] hidden items-center justify-center bg-slate-950/85 backdrop-blur-md p-4">
+    <div class="hud-glass w-full max-w-sm rounded-3xl p-6 text-center border border-amber-400/40">
+      <div class="text-4xl mb-2">🏆</div>
+      <h2 id="gameover-title" class="text-2xl font-black text-amber-300">比賽結束</h2>
+      <p id="gameover-subtitle" class="text-sm text-slate-300 mt-1">九局激戰落幕</p>
+      <div class="mt-4 grid grid-cols-2 gap-3 bg-slate-900/70 rounded-2xl p-4 border border-slate-700/60">
+        <div>
+          <div class="text-xs text-rose-300 font-bold">赤隼隊 (客)</div>
+          <div id="gameover-away-score" class="text-3xl font-black text-white mt-1">0</div>
+        </div>
+        <div>
+          <div class="text-xs text-sky-300 font-bold">藍焰隊 (主)</div>
+          <div id="gameover-home-score" class="text-3xl font-black text-white mt-1">0</div>
+        </div>
       </div>
-      <div class="advanced-controls"><label>投手球種<select id="pitchType"><option value="fastball">四縫線快速球</option><option value="twoseam">二縫線快速球</option><option value="slider">滑球</option><option value="curve">曲球</option><option value="changeup">變速球</option><option value="splitter">指叉球</option><option value="sinker">伸卡球</option></select></label><label>登板投手<select id="pitcherSelect"><option value="0">陳曜廷・先發</option><option value="1">林奕辰・先發</option><option value="2">周柏翰・先發</option><option value="3">許承恩・中繼</option><option value="4">江子皓・終結者</option></select></label><button id="changePitcherBtn" class="secondary-btn">更換投手</button><span id="pitcherName">陳曜廷</span><span id="baseStatus">一壘○　　二壘○　　三壘○</span>
-        <button id="aiToggle" class="secondary-btn active" type="button">AI 對手：開</button>
-        <div class="fielding-tools" aria-label="跑壘與傳球操作">
-          <span>跑壘</span><button id="runnerNormalBtn" class="mini-control active" type="button">穩健</button><button id="runnerAggressiveBtn" class="mini-control" type="button">積極推進</button>
-          <span>傳球目標</span><button class="mini-control throw-target active" data-base="first" type="button">一壘</button><button class="mini-control throw-target" data-base="second" type="button">二壘</button><button class="mini-control throw-target" data-base="third" type="button">三壘</button><button class="mini-control throw-target" data-base="home" type="button">本壘</button>
-        </div><div class="runner-controls" aria-label="個別跑者操作"><span class="runner-controls-title">個別跑者</span><button class="mini-control runner-select active" data-runner-base="0" type="button">一壘跑者</button><button class="mini-control runner-select" data-runner-base="1" type="button">二壘跑者</button><button class="mini-control runner-select" data-runner-base="2" type="button">三壘跑者</button><button id="stealBtn" class="mini-control steal-button" type="button" disabled>盜壘前進</button><span id="runnerStatus" class="runner-status">選擇有跑者的壘包後可嘗試盜壘</span></div><div class="stamina-control"><span>投手體力</span><div class="stamina-track"><i id="staminaFill"></i></div><b id="staminaValue">100%</b></div><button id="restartBtn" class="secondary-btn">重新開始</button></div>
-      <div class="bottom-note"><span>操作：左鍵揮棒　<kbd>1</kbd> 穩健跑壘　<kbd>2</kbd> 積極推進　選擇傳球壘包；盜壘請選擇跑者後按盜壘</span><span>第二階段開發測試版</span></div>
+      <button onclick="resetFullGame(true)" class="btn-primary-action w-full mt-5 py-3 rounded-2xl font-black text-white cursor-pointer">
+        🔄 再來一局
+      </button>
+    </div>
+  </div>
+
+  <!-- 手機觸控瞄準區（桌機不攔截） -->
+  <div id="mobile-aim-pad" aria-hidden="true"></div>
+
+  <!-- 中央好球帶、準心與進壘縮圈 -->
+  <div id="strike-zone-overlay" style="opacity: 0;">
+    <div id="strike-zone-grid">
+      <div></div><div></div><div></div>
+      <div></div><div></div><div></div>
+      <div></div><div></div><div></div>
+    </div>
+    <div id="pitch-landing-ring"><div class="ring-dot"></div></div>
+    <div id="aim-reticle"></div>
+  </div>
+
+  <!-- AI 準備投球提示 -->
+  <div id="ai-windup-pill" class="hud-glass px-4 py-1.5 rounded-full text-xs font-extrabold text-amber-300 border border-amber-400/40">
+    ⚾ AI 投手準備投球…
+  </div>
+
+  <!-- 比賽播報大字橫幅 -->
+  <div id="callout-banner" class="hud-glass px-6 py-3 rounded-2xl text-center border border-slate-500/40 max-w-[90vw]">
+    <div id="callout-title" class="text-xl sm:text-2xl font-black tracking-wide text-amber-300">全壘打！</div>
+    <div id="callout-sub" class="text-xs sm:text-sm text-slate-200 mt-0.5">直飛外野看台</div>
+  </div>
+
+  <!-- ================= 四角極簡浮動 HUD ================= -->
+
+  <!-- 左上角：精簡記分板 + 可點擊盜壘迷你壘包 -->
+  <div class="fixed top-3 left-3 z-20 flex items-center gap-2.5 hud-glass rounded-2xl px-3 py-2">
+    <div class="flex flex-col gap-1 min-w-[104px]">
+      <div class="flex items-center justify-between text-xs font-extrabold">
+        <span class="flex items-center gap-1.5 text-rose-300">
+          <span class="w-2 h-2 rounded-full bg-rose-500"></span>赤隼
+          <span id="away-you-badge" class="text-[9px] px-1 rounded bg-rose-500/30 text-rose-200">你</span>
+        </span>
+        <span id="score-away" class="text-sm font-black text-white tabular-nums">0</span>
       </div>
-    </details>
-  </main>
-  <script type="module" src="/src/main.js"></script>
+      <div class="flex items-center justify-between text-xs font-extrabold">
+        <span class="flex items-center gap-1.5 text-sky-300">
+          <span class="w-2 h-2 rounded-full bg-sky-500"></span>藍焰
+          <span id="home-you-badge" class="hidden text-[9px] px-1 rounded bg-sky-500/30 text-sky-200">你</span>
+        </span>
+        <span id="score-home" class="text-sm font-black text-white tabular-nums">0</span>
+      </div>
+      <div class="flex items-center justify-between border-t border-slate-700/70 pt-1 mt-0.5 text-[11px] font-bold text-amber-300">
+        <span id="inning-display">1局上</span>
+        <span id="phase-badge" class="text-[10px] px-1.5 py-0.5 rounded-md bg-slate-800 text-slate-200">打擊</span>
+      </div>
+    </div>
+
+    <!-- B / S / O 燈號 -->
+    <div class="flex flex-col gap-1 border-l border-slate-700/70 pl-2.5 text-[10px] font-bold text-slate-300">
+      <div class="flex items-center gap-1">
+        <span class="w-3 text-emerald-400">B</span>
+        <span id="b-dot-1" class="count-dot"></span>
+        <span id="b-dot-2" class="count-dot"></span>
+        <span id="b-dot-3" class="count-dot"></span>
+      </div>
+      <div class="flex items-center gap-1">
+        <span class="w-3 text-amber-400">S</span>
+        <span id="s-dot-1" class="count-dot"></span>
+        <span id="s-dot-2" class="count-dot"></span>
+      </div>
+      <div class="flex items-center gap-1">
+        <span class="w-3 text-rose-400">O</span>
+        <span id="o-dot-1" class="count-dot"></span>
+        <span id="o-dot-2" class="count-dot"></span>
+      </div>
+    </div>
+
+    <!-- 迷你壘包（點擊可嘗試盜壘） -->
+    <div class="mini-diamond border-l border-slate-700/70 pl-2" title="點擊有人的壘包發動盜壘">
+      <div id="mini-base-2" class="mini-base base-2" onclick="attemptSteal(1)" title="二壘跑者盜壘"></div>
+      <div id="mini-base-3" class="mini-base base-3" onclick="attemptSteal(2)" title="三壘跑者盜本壘"></div>
+      <div id="mini-base-1" class="mini-base base-1" onclick="attemptSteal(0)" title="一壘跑者盜二壘"></div>
+    </div>
+  </div>
+
+  <!-- 右上角：鏡頭彈出選單 + 音效 + 全螢幕 + 教練選單 -->
+  <div class="fixed top-3 right-3 z-20 flex items-center gap-1.5">
+    <div class="relative">
+      <button id="btn-cam-toggle" onclick="toggleCameraMenu()" class="hud-glass px-3 py-2 rounded-xl text-xs font-bold text-slate-100 hover:border-sky-400/60 transition cursor-pointer flex items-center gap-1">
+        🎥 <span id="cam-current-label" class="hidden sm:inline">打擊</span>
+      </button>
+      <div id="camera-popup" class="hidden absolute right-0 mt-1.5 w-32 hud-glass rounded-2xl p-1.5 flex-col gap-1 z-30">
+        <button onclick="setCameraPreset('stadium', true)" class="text-left px-2.5 py-1.5 rounded-xl text-xs font-bold hover:bg-slate-700/70 transition cursor-pointer">🏟️ 全場</button>
+        <button onclick="setCameraPreset('batting', true)" class="text-left px-2.5 py-1.5 rounded-xl text-xs font-bold hover:bg-slate-700/70 transition cursor-pointer">🏏 打擊</button>
+        <button onclick="setCameraPreset('pitching', true)" class="text-left px-2.5 py-1.5 rounded-xl text-xs font-bold hover:bg-slate-700/70 transition cursor-pointer">⚾ 投球</button>
+        <button onclick="setCameraPreset('fielding', true)" class="text-left px-2.5 py-1.5 rounded-xl text-xs font-bold hover:bg-slate-700/70 transition cursor-pointer">🧤 守備</button>
+        <button onclick="setCameraPreset('runner', true)" class="text-left px-2.5 py-1.5 rounded-xl text-xs font-bold hover:bg-slate-700/70 transition cursor-pointer">🏃 跑壘</button>
+      </div>
+    </div>
+
+    <button id="btn-sfx" onclick="toggleAudio()" class="hud-glass w-9 h-9 rounded-xl flex items-center justify-center text-sm hover:border-sky-400/60 transition cursor-pointer" title="音效開關">🔊</button>
+    <button id="btn-fullscreen" onclick="toggleFullscreen()" class="hud-glass w-9 h-9 rounded-xl flex items-center justify-center text-sm hover:border-sky-400/60 transition cursor-pointer" title="全螢幕切換">⛶</button>
+    <button onclick="toggleDrawer(true)" class="hud-glass px-3 py-2 rounded-xl text-xs font-extrabold text-amber-300 hover:border-amber-400/70 transition cursor-pointer">
+      ⚙️ 選單
+    </button>
+  </div>
+
+  <!-- 左下角：依攻守動態切換的輔助控制面板 -->
+  <div class="fixed bottom-3 left-3 z-20 max-w-[54vw] sm:max-w-xs">
+    <!-- 打擊模式：跑壘策略 + 球速提示 -->
+    <div id="bl-batting" class="hud-glass rounded-2xl p-2.5 flex flex-col gap-1.5">
+      <div class="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-300">
+        <span>跑壘策略</span>
+        <span id="last-pitch-readout" class="text-sky-300 font-extrabold">準備打擊</span>
+      </div>
+      <div class="flex gap-1.5">
+        <button id="run-mode-safe" onclick="setRunAggression('safe')" class="flex-1 py-1.5 px-2.5 rounded-xl text-xs font-extrabold border border-sky-400 bg-sky-500/25 text-sky-200 transition cursor-pointer">
+          1 穩健
+        </button>
+        <button id="run-mode-agg" onclick="setRunAggression('aggressive')" class="flex-1 py-1.5 px-2.5 rounded-xl text-xs font-extrabold border border-slate-600 bg-slate-800/70 text-slate-300 transition cursor-pointer">
+          2 積極
+        </button>
+      </div>
+      <div class="text-[10px] text-slate-400">滑鼠移動瞄準 · 右鍵/左鍵/空白鍵揮棒</div>
+    </div>
+
+    <!-- 投球模式：7 種球路 + 守備佈陣 -->
+    <div id="bl-pitching" class="hidden hud-glass rounded-2xl p-2.5 flex flex-col gap-2">
+      <div class="flex items-center justify-between text-[11px] font-bold text-slate-300">
+        <span id="hud-pitcher-name" class="text-sky-300">林威廷 (體力 100%)</span>
+        <span id="hud-pitch-vel" class="text-amber-300">151 km/h</span>
+      </div>
+      <div id="pitch-type-grid" class="grid grid-cols-4 gap-1"></div>
+      <div class="flex items-center gap-1 border-t border-slate-700/70 pt-1.5">
+        <button onclick="setDefenseShift('normal')" id="shift-hud-normal" class="flex-1 py-1 rounded-lg text-[10px] font-bold border border-sky-400 bg-sky-500/25 text-sky-200 cursor-pointer">標準</button>
+        <button onclick="setDefenseShift('infieldIn')" id="shift-hud-infieldIn" class="flex-1 py-1 rounded-lg text-[10px] font-bold border border-slate-600 bg-slate-800/60 text-slate-300 cursor-pointer">趨前</button>
+        <button onclick="setDefenseShift('outfieldDeep')" id="shift-hud-outfieldDeep" class="flex-1 py-1 rounded-lg text-[10px] font-bold border border-slate-600 bg-slate-800/60 text-slate-300 cursor-pointer">退深</button>
+      </div>
+    </div>
+
+    <!-- 守備模式：守備狀況與倒數條 -->
+    <div id="bl-fielding" class="hidden hud-glass rounded-2xl p-3 flex flex-col gap-1.5 border border-amber-400/40">
+      <div class="text-xs font-black text-amber-300" id="fielding-situation-hint">內野攔截！選擇封殺壘包</div>
+      <div class="w-44 sm:w-52 h-2 bg-slate-800 rounded-full overflow-hidden">
+        <div id="fielding-timer-bar" class="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 transition-all duration-75" style="width: 100%;"></div>
+      </div>
+      <div class="text-[10px] text-slate-400">點右側壘包或按 W(二) D(一) A(三) S(本)</div>
+    </div>
+
+    <!-- 自動比賽模式 -->
+    <div id="bl-auto" class="hidden hud-glass rounded-2xl p-3 flex items-center gap-3 border border-emerald-400/40">
+      <div>
+        <div class="text-xs font-black text-emerald-300">🤖 AI 自動比賽進行中</div>
+        <div class="text-[10px] text-slate-300">正在模擬完整投打守備</div>
+      </div>
+      <button onclick="toggleAutoGame()" class="px-3 py-1.5 rounded-xl bg-rose-500/80 hover:bg-rose-500 text-xs font-extrabold text-white cursor-pointer">停止</button>
+    </div>
+  </div>
+
+  <!-- 右下角：零延遲核心動作按鈕（揮棒 / 投球 / 菱形傳球盤） -->
+  <div class="fixed bottom-3 right-3 z-20">
+    <!-- 打擊大按鈕 -->
+    <div id="br-batting">
+      <button id="btn-swing" class="btn-primary-action w-28 h-28 sm:w-32 sm:h-32 rounded-full flex flex-col items-center justify-center text-white cursor-pointer">
+        <span class="text-2xl sm:text-3xl leading-none">⚡</span>
+        <span class="text-base sm:text-lg font-black mt-1">揮棒</span>
+        <span class="text-[10px] font-bold text-amber-100/90 mt-0.5">右鍵 / 空白</span>
+      </button>
+    </div>
+
+    <!-- 投球大按鈕 -->
+    <div id="br-pitching" class="hidden">
+      <button id="btn-throw-pitch" class="btn-pitch-action w-28 h-28 sm:w-32 sm:h-32 rounded-full flex flex-col items-center justify-center text-white cursor-pointer">
+        <span class="text-2xl sm:text-3xl leading-none">⚾</span>
+        <span class="text-base sm:text-lg font-black mt-1">投球</span>
+        <span class="text-[10px] font-bold text-sky-100/90 mt-0.5">右鍵 / 空白</span>
+      </button>
+    </div>
+
+    <!-- 守備菱形傳球盤 -->
+    <div id="br-fielding" class="hidden hud-glass rounded-3xl p-2">
+      <div class="throw-diamond">
+        <button id="throw-btn-2B" onclick="requestFielderThrow('2B')" class="throw-base-btn throw-2B">二壘</button>
+        <button id="throw-btn-3B" onclick="requestFielderThrow('3B')" class="throw-base-btn throw-3B">三壘</button>
+        <button id="throw-btn-1B" onclick="requestFielderThrow('1B')" class="throw-base-btn throw-1B">一壘</button>
+        <button id="throw-btn-HB" onclick="requestFielderThrow('HB')" class="throw-base-btn throw-HB">本壘</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 側滑教練選單抽屜 ================= -->
+  <div id="drawer-backdrop" onclick="toggleDrawer(false)" class="fixed inset-0 z-40 bg-black/50 backdrop-blur-[2px] hidden"></div>
+  <aside id="coach-drawer" class="hud-glass flex flex-col border-l border-slate-600/40">
+    <div class="flex items-center justify-between px-4 py-3.5 border-b border-slate-700/70">
+      <h2 class="text-base font-black text-amber-300">⚙️ 教練與賽事選單</h2>
+      <button onclick="toggleDrawer(false)" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer">✕</button>
+    </div>
+
+    <!-- 分頁切換 -->
+    <div class="grid grid-cols-3 gap-1 p-2 border-b border-slate-700/70 bg-slate-900/50">
+      <button onclick="switchDrawerTab('match')" id="tab-btn-match" class="py-1.5 rounded-xl text-xs font-extrabold bg-amber-500/25 text-amber-300 border border-amber-400/50 cursor-pointer">賽事模式</button>
+      <button onclick="switchDrawerTab('bullpen')" id="tab-btn-bullpen" class="py-1.5 rounded-xl text-xs font-extrabold text-slate-300 hover:bg-slate-800 cursor-pointer">牛棚調度</button>
+      <button onclick="switchDrawerTab('train')" id="tab-btn-train" class="py-1.5 rounded-xl text-xs font-extrabold text-slate-300 hover:bg-slate-800 cursor-pointer">球員養成</button>
+    </div>
+
+    <div class="flex-1 overflow-y-auto thin-scroll p-4 space-y-4">
+      <!-- 分頁 1：賽事與模式 -->
+      <div id="drawer-tab-match" class="space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-400 mb-1.5">打擊與守備難度</label>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button id="menu-diff-easy" onclick="setDifficulty('easy')" class="py-2 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800/70 cursor-pointer">🌟 輕鬆</button>
+            <button id="menu-diff-normal" onclick="setDifficulty('normal')" class="py-2 rounded-xl text-xs font-bold border-2 border-amber-400 bg-amber-500/20 text-amber-200 cursor-pointer">⚖️ 標準</button>
+            <button id="menu-diff-pro" onclick="setDifficulty('pro')" class="py-2 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800/70 cursor-pointer">🔥 職棒</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-400 mb-1.5">投球球速節奏</label>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button id="speed-btn-slow" onclick="setPitchTempo('slow')" class="py-2 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800/70 cursor-pointer">🐢 慢速練習</button>
+            <button id="speed-btn-normal" onclick="setPitchTempo('normal')" class="py-2 rounded-xl text-xs font-bold border-2 border-sky-400 bg-sky-500/20 text-sky-200 cursor-pointer">⚾ 舒適標準</button>
+            <button id="speed-btn-fast" onclick="setPitchTempo('fast')" class="py-2 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800/70 cursor-pointer">⚡ 職棒高速</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-400 mb-1.5">比賽模式快速套用</label>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button onclick="applyGameMode('standard')" class="py-2 px-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 border border-slate-700 cursor-pointer">🏟️ 標準 9 局</button>
+            <button onclick="applyGameMode('quick3')" class="py-2 px-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 border border-slate-700 cursor-pointer">⚡ 3 局快打</button>
+            <button onclick="applyGameMode('tiebreak')" class="py-2 px-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 border border-slate-700 cursor-pointer">🔥 突破僵局</button>
+            <button onclick="applyGameMode('derby')" class="py-2 px-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 border border-slate-700 cursor-pointer">💥 全壘打練習</button>
+          </div>
+        </div>
+
+        <div class="space-y-2 border-t border-slate-700/70 pt-3">
+          <div class="flex items-center justify-between bg-slate-800/70 rounded-xl px-3 py-2.5">
+            <div>
+              <div class="text-xs font-bold text-white">AI 對手自動接管</div>
+              <div class="text-[10px] text-slate-400">打擊時 AI 自動配球並投球</div>
+            </div>
+            <button id="btn-toggle-ai" onclick="toggleAI()" class="px-3 py-1 rounded-lg text-xs font-extrabold bg-emerald-500/25 text-emerald-300 border border-emerald-400/50 cursor-pointer">開啟</button>
+          </div>
+
+          <button onclick="toggleAutoGame()" id="btn-auto-game" class="w-full py-2.5 rounded-xl text-xs font-extrabold bg-indigo-600/80 hover:bg-indigo-500 text-white cursor-pointer">
+            🤖 切換 AI 全自動觀戰
+          </button>
+
+          <button onclick="resetFullGame(true)" class="w-full py-2.5 rounded-xl text-xs font-extrabold bg-rose-600/80 hover:bg-rose-500 text-white cursor-pointer">
+            🔄 重新開始比賽
+          </button>
+
+          <button onclick="downloadIndexHtml()" class="w-full py-2.5 rounded-xl text-xs font-extrabold bg-emerald-600/85 hover:bg-emerald-500 text-white border border-emerald-400/40 cursor-pointer">
+            💾 下載 index.html（供上傳 GitHub）
+          </button>
+
+          <button onclick="copyFullHtml()" class="w-full py-2.5 rounded-xl text-xs font-extrabold bg-sky-600/85 hover:bg-sky-500 text-white border border-sky-400/40 cursor-pointer">
+            📋 複製完整程式碼（貼上 GitHub）
+          </button>
+        </div>
+      </div>
+
+      <!-- 分頁 2：牛棚與調度 -->
+      <div id="drawer-tab-bullpen" class="hidden space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-400 mb-2">更換投手（5 名陣容）</label>
+          <div id="bullpen-list" class="space-y-2"></div>
+        </div>
+
+        <div class="border-t border-slate-700/70 pt-3">
+          <label class="block text-xs font-bold text-slate-400 mb-2">守備佈陣站位</label>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button onclick="setDefenseShift('normal')" id="shift-menu-normal" class="py-2 rounded-xl text-xs font-bold border border-sky-400 bg-sky-500/25 text-sky-200 cursor-pointer">標準守備</button>
+            <button onclick="setDefenseShift('infieldIn')" id="shift-menu-infieldIn" class="py-2 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800/70 cursor-pointer">內野趨前</button>
+            <button onclick="setDefenseShift('outfieldDeep')" id="shift-menu-outfieldDeep" class="py-2 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800/70 cursor-pointer">外野退深</button>
+          </div>
+        </div>
+
+        <div class="border-t border-slate-700/70 pt-3">
+          <label class="block text-xs font-bold text-slate-400 mb-2">快速切換攻守體驗</label>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button onclick="forceSwitchSide('batting')" class="py-2 rounded-xl text-xs font-bold bg-amber-500/20 border border-amber-400/50 text-amber-200 cursor-pointer">🏏 立即去打擊</button>
+            <button onclick="forceSwitchSide('pitching')" class="py-2 rounded-xl text-xs font-bold bg-sky-500/20 border border-sky-400/50 text-sky-200 cursor-pointer">⚾ 立即去投球</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 分頁 3：球員養成 -->
+      <div id="drawer-tab-train" class="hidden space-y-3">
+        <div class="bg-slate-800/80 rounded-2xl p-3 flex items-center justify-between border border-amber-400/30">
+          <span class="text-xs font-bold text-slate-300">剩餘訓練點數</span>
+          <span id="train-points-display" class="text-xl font-black text-amber-400">3</span>
+        </div>
+
+        <div class="space-y-2">
+          <div class="bg-slate-800/60 rounded-xl p-3 flex items-center justify-between">
+            <div>
+              <div class="text-xs font-extrabold text-white">🔥 球速強化</div>
+              <div id="stat-vel-label" class="text-[11px] text-slate-400">目前加成：+0 km/h</div>
+            </div>
+            <button onclick="trainStat('vel')" class="train-btn px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-40 text-xs font-extrabold cursor-pointer">+1</button>
+          </div>
+
+          <div class="bg-slate-800/60 rounded-xl p-3 flex items-center justify-between">
+            <div>
+              <div class="text-xs font-extrabold text-white">🎯 控球精準</div>
+              <div id="stat-ctrl-label" class="text-[11px] text-slate-400">目前加成：+0%</div>
+            </div>
+            <button onclick="trainStat('ctrl')" class="train-btn px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-40 text-xs font-extrabold cursor-pointer">+1</button>
+          </div>
+
+          <div class="bg-slate-800/60 rounded-xl p-3 flex items-center justify-between">
+            <div>
+              <div class="text-xs font-extrabold text-white">💥 長打力量</div>
+              <div id="stat-pow-label" class="text-[11px] text-slate-400">目前加成：+0%</div>
+            </div>
+            <button onclick="trainStat('pow')" class="train-btn px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-xs font-extrabold cursor-pointer">+1</button>
+          </div>
+
+          <div class="bg-slate-800/60 rounded-xl p-3 flex items-center justify-between">
+            <div>
+              <div class="text-xs font-extrabold text-white">💧 體能完全恢復</div>
+              <div class="text-[11px] text-slate-400">恢復目前投手 100% 體力</div>
+            </div>
+            <button onclick="trainStat('stamina')" class="train-btn px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-xs font-extrabold cursor-pointer">恢復</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <script>
+    // =========================================================
+    // 1. 遊戲常數、難度平衡與球種設定
+    // =========================================================
+    const PITCH_TYPES = [
+      { id: 'ff', name: '四縫速球', short: '直球', vel: 152, breakX: 0.0, breakY: 0.06, color: 0xfef08a },
+      { id: 'sl', name: '犀利滑球', short: '滑球', vel: 138, breakX: -0.44, breakY: -0.14, color: 0x38bdf8 },
+      { id: 'cb', name: '大曲球', short: '曲球', vel: 124, breakX: -0.26, breakY: -0.52, color: 0xa78bfa },
+      { id: 'ch', name: '變速球', short: '變速', vel: 130, breakX: 0.24, breakY: -0.26, color: 0x34d399 },
+      { id: 'sp', name: '快速指叉', short: '指叉', vel: 139, breakX: 0.04, breakY: -0.48, color: 0xfb7185 },
+      { id: 'ct', name: '卡特球', short: '卡特', vel: 145, breakX: -0.28, breakY: -0.08, color: 0xf97316 },
+      { id: 'si', name: '伸卡球', short: '伸卡', vel: 147, breakX: 0.36, breakY: -0.32, color: 0x2dd4bf }
+    ];
+
+    const DIFFICULTY_PRESETS = {
+      easy: {
+        label: '輕鬆爽打',
+        contactRadius: 0.68,
+        sweetRadius: 0.34,
+        timingWindow: 0.22,
+        sweetTiming: 0.11,
+        powerMult: 1.16,
+        reactionDelay: 0.32,
+        fielderSpeedMult: 0.84,
+        transferDelay: 0.56,
+        aiStrikeProb: 0.78,
+        aiSwingAcc: 0.58
+      },
+      normal: {
+        label: '平衡標準',
+        contactRadius: 0.48,
+        sweetRadius: 0.23,
+        timingWindow: 0.15,
+        sweetTiming: 0.075,
+        powerMult: 1.0,
+        reactionDelay: 0.22,
+        fielderSpeedMult: 0.98,
+        transferDelay: 0.38,
+        aiStrikeProb: 0.68,
+        aiSwingAcc: 0.68
+      },
+      pro: {
+        label: '職棒挑戰',
+        contactRadius: 0.37,
+        sweetRadius: 0.17,
+        timingWindow: 0.115,
+        sweetTiming: 0.055,
+        powerMult: 0.94,
+        reactionDelay: 0.14,
+        fielderSpeedMult: 1.08,
+        transferDelay: 0.26,
+        aiStrikeProb: 0.60,
+        aiSwingAcc: 0.78
+      }
+    };
+
+    const TEMPO_MULTIPLIERS = {
+      slow: 1.32,   // 較慢好判讀
+      normal: 1.08, // 舒適標準
+      fast: 0.84    // 職棒高速
+    };
+
+    const BASE_COORDS = {
+      HB: { x: 0, z: 0 },
+      '1B': { x: 19.4, z: -19.4 },
+      '2B': { x: 0, z: -38.8 },
+      '3B': { x: -19.4, z: -19.4 }
+    };
+
+    const FIELDING_ROSTER = [
+      { code: '1B', label: '一壘手', name: '張家豪', x: 18.2, z: -24.5, isInfield: true, speed: 9.8 },
+      { code: '2B', label: '二壘手', name: '黃冠宇', x: 10.5, z: -34.2, isInfield: true, speed: 10.6 },
+      { code: '3B', label: '三壘手', name: '吳宗憲', x: -18.2, z: -24.5, isInfield: true, speed: 9.9 },
+      { code: 'SS', label: '游擊手', name: '林柏宇', x: -10.5, z: -34.2, isInfield: true, speed: 11.0 },
+      { code: 'LF', label: '左外野手', name: '蘇明哲', x: -34.0, z: -64.0, isInfield: false, speed: 11.4 },
+      { code: 'CF', label: '中外野手', name: '鄭凱文', x: 0.0, z: -74.0, isInfield: false, speed: 12.2 },
+      { code: 'RF', label: '右外野手', name: '王聖傑', x: 34.0, z: -64.0, isInfield: false, speed: 11.4 }
+    ];
+
+    const state = {
+      started: false,
+      gameOver: false,
+      transitioningHalfInning: false,
+      playerSide: 'away', // 'away' = 赤隼先攻, 'home' = 藍焰先守
+      difficulty: 'normal',
+      pitchTempo: 'normal',
+      maxInnings: 9,
+      inning: 1,
+      isTop: true,
+      awayScore: 0,
+      homeScore: 0,
+      balls: 0,
+      strikes: 0,
+      outs: 0,
+      bases: [false, false, false], // [1B, 2B, 3B]
+      phase: 'batting', // 'batting' | 'pitching' | 'fielding' | 'auto'
+      prevManualPhase: 'batting',
+      cameraPreset: 'batting',
+      aiEnabled: true,
+      autoGame: false,
+      audioEnabled: true,
+      runAggression: 'safe', // 'safe' | 'aggressive'
+      defenseShift: 'normal', // 'normal' | 'infieldIn' | 'outfieldDeep'
+      selectedPitchIdx: 0,
+      activePitcherIdx: 0,
+      pitchers: [
+        { name: '林威廷', role: '王牌先發', velBonus: 2, ctrl: 86, stamina: 100 },
+        { name: '陳冠勳', role: '控球派', velBonus: -3, ctrl: 95, stamina: 100 },
+        { name: '高宇杰', role: '火球男', velBonus: 6, ctrl: 76, stamina: 100 },
+        { name: '江承諺', role: '中繼左投', velBonus: 0, ctrl: 88, stamina: 100 },
+        { name: '曾峻岳', role: '終結者', velBonus: 5, ctrl: 84, stamina: 100 }
+      ],
+      trainPoints: 3,
+      trainVelBonus: 0,
+      trainCtrlBonus: 0,
+      trainPowBonus: 0,
+
+      // 瞄準座標（好球帶正規化空間，允許超出追打壞球 -1.35 ~ 1.35）
+      aimX: 0,
+      aimY: 0,
+
+      // 投球與擊球狀態機
+      ballState: 'idle', // 'idle' | 'pitching' | 'hit' | 'throw'
+      pitchData: null,
+      hitData: null,
+      throwData: null,
+
+      // AI 投球節奏與動畫計時器
+      aiWindupTimer: 0,
+      swingAnimTimer: 0,
+      pitchAnimTimer: 0,
+      activeFielderIdx: -1,
+      queuedThrowBase: null,
+      fieldingCountdown: 0,
+      fieldingMaxTime: 4.5,
+
+      // 跑壘員視覺狀態
+      batterRunnerActive: false,
+      batterRunnerProgress: 0,
+      batterRunnerTargetBase: 1,
+
+      // 右鍵與防連點時間戳
+      lastActionTriggerMs: 0,
+      calloutTimer: null
+    };
+
+    // =========================================================
+    // 2. Web Audio API 程式合成音效（免外部音檔）
+    // =========================================================
+    let audioCtx = null;
+    function ensureAudioCtx() {
+      if (!state.audioEnabled) return null;
+      try {
+        if (!audioCtx) {
+          const AudioCtor = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtor) audioCtx = new AudioCtor();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+      } catch (err) {
+        return null;
+      }
+      return audioCtx;
+    }
+
+    function playSfx(type) {
+      const ctx = ensureAudioCtx();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      try {
+        if (type === 'swing') {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(240, now);
+          osc.frequency.exponentialRampToValueAtTime(90, now + 0.14);
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.16);
+        } else if (type === 'crack' || type === 'homerun') {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(type === 'homerun' ? 620 : 480, now);
+          osc.frequency.exponentialRampToValueAtTime(110, now + 0.12);
+          gain.gain.setValueAtTime(type === 'homerun' ? 0.34 : 0.24, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.16);
+
+          if (type === 'homerun') {
+            [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+              const c = ctx.createOscillator();
+              const g = ctx.createGain();
+              c.type = 'triangle';
+              c.frequency.setValueAtTime(freq, now + 0.08 + i * 0.07);
+              g.gain.setValueAtTime(0.14, now + 0.08 + i * 0.07);
+              g.gain.exponentialRampToValueAtTime(0.001, now + 0.45 + i * 0.07);
+              c.connect(g);
+              g.connect(ctx.destination);
+              c.start(now + 0.08 + i * 0.07);
+              c.stop(now + 0.48 + i * 0.07);
+            });
+          }
+        } else if (type === 'mitt' || type === 'pitch') {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(type === 'pitch' ? 280 : 155, now);
+          osc.frequency.exponentialRampToValueAtTime(55, now + 0.09);
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.11);
+        } else if (type === 'out') {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(220, now);
+          osc.frequency.setValueAtTime(165, now + 0.11);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.26);
+        }
+      } catch (e) {
+        // 忽略瀏覽器音訊限制錯誤
+      }
+    }
+
+    // =========================================================
+    // 3. Three.js 3D 球場、球員與守備模型建立
+    // =========================================================
+    let scene, camera, renderer;
+    let ballMesh, ballShadowMesh, strikeZoneBox, landingMarkerMesh;
+    let pitcherGroup, pitcherArmPivot, catcherGroup, batterGroup, batPivot;
+    let batterRunnerMesh;
+    const baseRunnersMeshes = [];
+    const fielders = [];
+
+    const camTargetPos = new THREE.Vector3(0, 2.35, 6.4);
+    const camTargetLook = new THREE.Vector3(0, 1.15, -18.0);
+    const currentLook = new THREE.Vector3(0, 1.15, -18.0);
+
+    // 簡易頭頂位置徽章 Sprite 產生器
+    function createBadgeSprite(text) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(10, 10, 108, 44, 14);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 28px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 64, 34);
+      const tex = new THREE.CanvasTexture(canvas);
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(1.9, 0.95, 1);
+      sprite.position.set(0, 2.75, 0);
+      return sprite;
+    }
+
+    // 建立人形 3D 棒球員模型（含球衣、球帽、手套、可選球棒與名牌）
+    function createPlayerModel({ jerseyHex, capHex, hasGlove = false, hasBat = false, badgeText = '' }) {
+      const group = new THREE.Group();
+      const jerseyMat = new THREE.MeshStandardMaterial({ color: jerseyHex, roughness: 0.65 });
+      const pantsMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.75 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.6 });
+      const capMat = new THREE.MeshStandardMaterial({ color: capHex, roughness: 0.55 });
+      const gloveMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 });
+
+      // 雙腿
+      const legGeo = new THREE.CylinderGeometry(0.13, 0.11, 0.82, 10);
+      const leftLeg = new THREE.Mesh(legGeo, pantsMat);
+      leftLeg.position.set(-0.16, 0.41, 0);
+      leftLeg.castShadow = true;
+      group.add(leftLeg);
+
+      const rightLeg = new THREE.Mesh(legGeo, pantsMat);
+      rightLeg.position.set(0.16, 0.41, 0);
+      rightLeg.castShadow = true;
+      group.add(rightLeg);
+
+      // 軀幹球衣
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.76, 0.34), jerseyMat);
+      torso.position.set(0, 1.18, 0);
+      torso.castShadow = true;
+      group.add(torso);
+
+      // 頭部與球帽
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 14), skinMat);
+      head.position.set(0, 1.78, 0);
+      head.castShadow = true;
+      group.add(head);
+
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.235, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), capMat);
+      cap.position.set(0, 1.82, 0);
+      group.add(cap);
+
+      const brim = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.04, 0.22), capMat);
+      brim.position.set(0, 1.83, 0.22);
+      group.add(brim);
+
+      // 左手（守備手套）
+      const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.62, 8), jerseyMat);
+      leftArm.position.set(-0.37, 1.18, 0.14);
+      leftArm.rotation.x = -0.45;
+      group.add(leftArm);
+
+      if (hasGlove) {
+        const glove = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), gloveMat);
+        glove.position.set(-0.37, 0.94, 0.32);
+        group.add(glove);
+      }
+
+      // 右手樞軸（供投球／揮棒動畫）
+      const armPivot = new THREE.Group();
+      armPivot.position.set(0.36, 1.44, 0);
+      const rightArm = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.62, 8), jerseyMat);
+      rightArm.position.set(0, -0.26, 0.08);
+      rightArm.rotation.x = -0.3;
+      armPivot.add(rightArm);
+      group.add(armPivot);
+
+      let batHolder = null;
+      if (hasBat) {
+        batHolder = new THREE.Group();
+        batHolder.position.set(0.35, 1.28, 0.24);
+        const batGeo = new THREE.CylinderGeometry(0.055, 0.028, 1.08, 10);
+        const batMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.4 });
+        const batMesh = new THREE.Mesh(batGeo, batMat);
+        batMesh.position.set(0, 0.42, 0);
+        batMesh.rotation.z = -0.32;
+        batMesh.castShadow = true;
+        batHolder.add(batMesh);
+        group.add(batHolder);
+      }
+
+      if (badgeText) {
+        group.add(createBadgeSprite(badgeText));
+      }
+
+      return { group, torso, cap, brim, armPivot, batHolder, jerseyMat, capMat };
+    }
+
+    function initThreeScene() {
+      const container = document.getElementById('canvas-container');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0b1a33);
+      scene.fog = new THREE.Fog(0x0b1a33, 95, 220);
+
+      camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 350);
+      camera.position.copy(camTargetPos);
+      camera.lookAt(camTargetLook);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.innerHTML = '';
+      container.appendChild(renderer.domElement);
+
+      // 燈光系統（夜間職棒球場投光燈感）
+      const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x14532d, 0.85);
+      scene.add(hemiLight);
+
+      const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
+      dirLight.position.set(28, 56, 30);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 1024;
+      dirLight.shadow.mapSize.height = 1024;
+      dirLight.shadow.camera.near = 5;
+      dirLight.shadow.camera.far = 180;
+      const d = 75;
+      dirLight.shadow.camera.left = -d;
+      dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d;
+      dirLight.shadow.camera.bottom = -d;
+      scene.add(dirLight);
+
+      // 1. 外野大草皮
+      const outfieldGrass = new THREE.Mesh(
+        new THREE.CircleGeometry(122, 64),
+        new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.92 })
+      );
+      outfieldGrass.rotation.x = -Math.PI / 2;
+      outfieldGrass.position.set(0, 0, -24);
+      outfieldGrass.receiveShadow = true;
+      scene.add(outfieldGrass);
+
+      // 草皮條紋裝飾（同心弧線）
+      for (let r = 46; r <= 92; r += 12) {
+        const stripe = new THREE.Mesh(
+          new THREE.RingGeometry(r, r + 5.5, 48, 1, Math.PI * 0.24, Math.PI * 0.52),
+          new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.92, side: THREE.DoubleSide })
+        );
+        stripe.rotation.x = -Math.PI / 2;
+        stripe.position.set(0, 0.008, 0);
+        stripe.receiveShadow = true;
+        scene.add(stripe);
+      }
+
+      // 2. 內野紅土扇形區
+      const dirtMat = new THREE.MeshStandardMaterial({ color: 0xb47644, roughness: 0.95 });
+      const infieldDirtArc = new THREE.Mesh(
+        new THREE.CircleGeometry(43.2, 48, Math.PI * 0.21, Math.PI * 0.58),
+        dirtMat
+      );
+      infieldDirtArc.rotation.x = -Math.PI / 2;
+      infieldDirtArc.position.set(0, 0.012, -2.5);
+      infieldDirtArc.receiveShadow = true;
+      scene.add(infieldDirtArc);
+
+      // 本壘周圍紅土圓區
+      const homeDirt = new THREE.Mesh(new THREE.CircleGeometry(5.6, 28), dirtMat);
+      homeDirt.rotation.x = -Math.PI / 2;
+      homeDirt.position.set(0, 0.014, 0.2);
+      homeDirt.receiveShadow = true;
+      scene.add(homeDirt);
+
+      // 3. 內野中央菱形草皮（正確定位於本壘 0 到二壘 -38.8 之間）
+      const infieldGrassShape = new THREE.Shape();
+      infieldGrassShape.moveTo(0, 3.8);
+      infieldGrassShape.lineTo(15.6, 19.4);
+      infieldGrassShape.lineTo(0, 35.0);
+      infieldGrassShape.lineTo(-15.6, 19.4);
+      infieldGrassShape.closePath();
+
+      const infieldGrass = new THREE.Mesh(
+        new THREE.ShapeGeometry(infieldGrassShape),
+        new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.9 })
+      );
+      // Shape 的 +Y 經 rotation.x = -PI/2 會對應到世界座標 -Z（完美覆蓋內野中央）
+      infieldGrass.rotation.x = -Math.PI / 2;
+      infieldGrass.position.set(0, 0.018, 0);
+      infieldGrass.receiveShadow = true;
+      scene.add(infieldGrass);
+
+      // 4. 投手丘與投手板
+      const mound = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.4, 3.2, 0.34, 24),
+        dirtMat
+      );
+      mound.position.set(0, 0.14, -18.44);
+      mound.receiveShadow = true;
+      scene.add(mound);
+
+      const rubber = new THREE.Mesh(
+        new THREE.BoxGeometry(0.65, 0.04, 0.16),
+        new THREE.MeshStandardMaterial({ color: 0xffffff })
+      );
+      rubber.position.set(0, 0.32, -18.44);
+      scene.add(rubber);
+
+      // 5. 本壘板與三座壘包
+      const baseMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45 });
+      const homePlate = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.04, 0.48), baseMat);
+      homePlate.rotation.y = Math.PI / 4;
+      homePlate.position.set(0, 0.03, 0);
+      scene.add(homePlate);
+
+      ['1B', '2B', '3B'].forEach((key) => {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.62), baseMat);
+        b.rotation.y = Math.PI / 4;
+        b.position.set(BASE_COORDS[key].x, 0.04, BASE_COORDS[key].z);
+        scene.add(b);
+      });
+
+      // 6. 界外白線（往左外野與右外野延伸 98m）
+      const lineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+      const foulLen = 98;
+      const rightFoulLine = new THREE.Mesh(new THREE.PlaneGeometry(0.14, foulLen), lineMat);
+      rightFoulLine.rotation.x = -Math.PI / 2;
+      rightFoulLine.rotation.z = -Math.PI / 4;
+      rightFoulLine.position.set(foulLen * 0.3535, 0.025, -foulLen * 0.3535);
+      scene.add(rightFoulLine);
+
+      const leftFoulLine = new THREE.Mesh(new THREE.PlaneGeometry(0.14, foulLen), lineMat);
+      leftFoulLine.rotation.x = -Math.PI / 2;
+      leftFoulLine.rotation.z = Math.PI / 4;
+      leftFoulLine.position.set(-foulLen * 0.3535, 0.025, -foulLen * 0.3535);
+      scene.add(leftFoulLine);
+
+      // 7. 外野弧形全壘打牆與對齊的黃色頂欄
+      const wallRadius = 99;
+      const wallHeight = 3.8;
+      // Three.js Cylinder theta=0 在 +Z，因此將外野弧放在 PI*0.72 ~ PI*1.28（正好包覆 -Z 外野扇形）
+      const wallStart = Math.PI * 0.72;
+      const wallSweep = Math.PI * 0.56;
+
+      const outfieldWall = new THREE.Mesh(
+        new THREE.CylinderGeometry(wallRadius, wallRadius, wallHeight, 48, 1, true, wallStart, wallSweep),
+        new THREE.MeshStandardMaterial({ color: 0x0f3d2e, side: THREE.DoubleSide, roughness: 0.7 })
+      );
+      outfieldWall.position.set(0, wallHeight / 2, 0);
+      scene.add(outfieldWall);
+
+      // 黃色全壘打牆頂欄（逐段沿相同弧線建立，徹底避免旋轉偏移）
+      const railPoints = [];
+      const railSegs = 40;
+      for (let i = 0; i <= railSegs; i++) {
+        const theta = wallStart + (wallSweep * i) / railSegs;
+        railPoints.push(new THREE.Vector3(Math.sin(theta) * wallRadius, wallHeight + 0.08, Math.cos(theta) * wallRadius));
+      }
+      const railCurve = new THREE.CatmullRomCurve3(railPoints);
+      const topRail = new THREE.Mesh(
+        new THREE.TubeGeometry(railCurve, 44, 0.16, 8, false),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x713f12, roughness: 0.35 })
+      );
+      scene.add(topRail);
+
+      // 左右外野全壘打標竿
+      const poleGeo = new THREE.CylinderGeometry(0.16, 0.16, 15, 10);
+      const poleMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x854d0e });
+      const leftPole = new THREE.Mesh(poleGeo, poleMat);
+      leftPole.position.set(-70, 7.5, -70);
+      scene.add(leftPole);
+
+      const rightPole = new THREE.Mesh(poleGeo, poleMat);
+      rightPole.position.set(70, 7.5, -70);
+      scene.add(rightPole);
+
+      // 8. 夜間燈柱（四座外野高塔）
+      const towerMat = new THREE.MeshStandardMaterial({ color: 0x334155 });
+      const lampMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+      [[-58, -88], [-22, -104], [22, -104], [58, -88]].forEach(([tx, tz]) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.6, 26, 8), towerMat);
+        post.position.set(tx, 13, tz);
+        scene.add(post);
+        const lamp = new THREE.Mesh(new THREE.BoxGeometry(6.5, 2.2, 1.2), lampMat);
+        lamp.position.set(tx, 26.5, tz);
+        lamp.lookAt(0, 2, -20);
+        scene.add(lamp);
+      });
+
+      // 9. 3D 好球帶參考框
+      const szEdges = new THREE.EdgesGeometry(new THREE.BoxGeometry(0.92, 0.96, 0.08));
+      strikeZoneBox = new THREE.LineSegments(
+        szEdges,
+        new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 })
+      );
+      strikeZoneBox.position.set(0, 1.02, 0);
+      scene.add(strikeZoneBox);
+
+      // 10. 棒球本體與地面影子
+      ballMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.135, 16, 16),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x334155, roughness: 0.35 })
+      );
+      ballMesh.castShadow = true;
+      ballMesh.position.set(0.25, 1.65, -17.6);
+      scene.add(ballMesh);
+
+      ballShadowMesh = new THREE.Mesh(
+        new THREE.CircleGeometry(0.26, 16),
+        new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.38 })
+      );
+      ballShadowMesh.rotation.x = -Math.PI / 2;
+      ballShadowMesh.position.set(0.25, 0.03, -17.6);
+      scene.add(ballShadowMesh);
+
+      // 11. 3D 高飛球／平飛球草皮落點提示光圈
+      landingMarkerMesh = new THREE.Mesh(
+        new THREE.RingGeometry(0.95, 1.38, 28),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.82 })
+      );
+      landingMarkerMesh.rotation.x = -Math.PI / 2;
+      landingMarkerMesh.position.set(0, 0.05, -55);
+      landingMarkerMesh.visible = false;
+      scene.add(landingMarkerMesh);
+
+      // 12. 投手、捕手與打者模型
+      const pModel = createPlayerModel({ jerseyHex: 0x2563eb, capHex: 0x1d4ed8, hasGlove: true });
+      pitcherGroup = pModel.group;
+      pitcherArmPivot = pModel.armPivot;
+      pitcherGroup.userData.materials = { jerseyMat: pModel.jerseyMat, capMat: pModel.capMat };
+      pitcherGroup.position.set(0, 0.3, -18.44);
+      scene.add(pitcherGroup);
+
+      const cModel = createPlayerModel({ jerseyHex: 0x2563eb, capHex: 0x1d4ed8, hasGlove: true });
+      catcherGroup = cModel.group;
+      catcherGroup.userData.materials = { jerseyMat: cModel.jerseyMat, capMat: cModel.capMat };
+      catcherGroup.position.set(0, 0.02, 1.85);
+      catcherGroup.rotation.y = Math.PI;
+      scene.add(catcherGroup);
+
+      const bModel = createPlayerModel({ jerseyHex: 0xe11d48, capHex: 0x9f1239, hasBat: true });
+      batterGroup = bModel.group;
+      batPivot = bModel.batHolder;
+      batterGroup.userData.materials = { jerseyMat: bModel.jerseyMat, capMat: bModel.capMat };
+      batterGroup.position.set(-0.92, 0.02, 0.15);
+      batterGroup.rotation.y = Math.PI * 0.45;
+      scene.add(batterGroup);
+
+      // 打擊跑壘員模型（擊球後沿壘線衝刺）
+      const runnerModel = createPlayerModel({ jerseyHex: 0xe11d48, capHex: 0x9f1239 });
+      batterRunnerMesh = runnerModel.group;
+      batterRunnerMesh.userData.materials = { jerseyMat: runnerModel.jerseyMat, capMat: runnerModel.capMat };
+      batterRunnerMesh.visible = false;
+      scene.add(batterRunnerMesh);
+
+      // 壘上 3 位常駐跑壘員模型（依 state.bases 顯示）
+      baseRunnersMeshes.length = 0;
+      ['1B', '2B', '3B'].forEach((bKey) => {
+        const rm = createPlayerModel({ jerseyHex: 0xe11d48, capHex: 0x9f1239 });
+        rm.group.userData.materials = { jerseyMat: rm.jerseyMat, capMat: rm.capMat };
+        rm.group.position.set(BASE_COORDS[bKey].x, 0.02, BASE_COORDS[bKey].z);
+        rm.group.lookAt(0, 0.02, -18.44);
+        rm.group.visible = false;
+        scene.add(rm.group);
+        baseRunnersMeshes.push(rm.group);
+      });
+
+      // 13. 7 名場上防守野手（加上投捕即為完整 9 人守備陣容）
+      fielders.length = 0;
+      FIELDING_ROSTER.forEach((cfg) => {
+        const fm = createPlayerModel({
+          jerseyHex: 0x2563eb,
+          capHex: 0x1d4ed8,
+          hasGlove: true,
+          badgeText: cfg.code
+        });
+        fm.group.position.set(cfg.x, 0.02, cfg.z);
+        fm.group.lookAt(0, 0.02, 0);
+        fm.group.userData.materials = { jerseyMat: fm.jerseyMat, capMat: fm.capMat };
+
+        // 腳底狀態光圈
+        const ringMesh = new THREE.Mesh(
+          new THREE.RingGeometry(0.68, 0.92, 24),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.35 })
+        );
+        ringMesh.rotation.x = -Math.PI / 2;
+        ringMesh.position.y = 0.04;
+        fm.group.add(ringMesh);
+
+        scene.add(fm.group);
+        fielders.push({
+          ...cfg,
+          baseX: cfg.x,
+          baseZ: cfg.z,
+          group: fm.group,
+          ringMesh
+        });
+      });
+
+      syncTeamUniformColors();
+    }
+
+    // 依目前攻守方自動切換赤隼（紅）／藍焰（藍）球衣
+    function syncTeamUniformColors() {
+      const battingIsAway = state.isTop;
+      const offJersey = battingIsAway ? 0xe11d48 : 0x2563eb;
+      const offCap = battingIsAway ? 0x9f1239 : 0x1d4ed8;
+      const defJersey = battingIsAway ? 0x2563eb : 0xe11d48;
+      const defCap = battingIsAway ? 0x1d4ed8 : 0x9f1239;
+
+      const applyColor = (grp, jHex, cHex) => {
+        if (!grp || !grp.userData.materials) return;
+        grp.userData.materials.jerseyMat.color.setHex(jHex);
+        grp.userData.materials.capMat.color.setHex(cHex);
+      };
+
+      applyColor(batterGroup, offJersey, offCap);
+      applyColor(batterRunnerMesh, offJersey, offCap);
+      baseRunnersMeshes.forEach((rm) => applyColor(rm, offJersey, offCap));
+
+      applyColor(pitcherGroup, defJersey, defCap);
+      applyColor(catcherGroup, defJersey, defCap);
+      fielders.forEach((f) => applyColor(f.group, defJersey, defCap));
+    }
+
+    // =========================================================
+    // 4. 守備幾何工具、9 人分區追球與動態補位邏輯
+    // =========================================================
+    function getShiftPosition(f) {
+      let x = f.baseX;
+      let z = f.baseZ;
+      if (state.defenseShift === 'infieldIn' && f.isInfield) {
+        z += 4.8;
+        x *= 0.92;
+      } else if (state.defenseShift === 'outfieldDeep' && !f.isInfield) {
+        z -= 9.5;
+        x *= 1.05;
+      }
+      return new THREE.Vector3(x, 0.02, z);
+    }
+
+    // 計算點 (px, pz) 到線段 (ax, az)-(bx, bz) 的最短 2D 距離（防止高速球穿透野手）
+    function pointToSegmentDist2D(px, pz, ax, az, bx, bz) {
+      const abx = bx - ax;
+      const abz = bz - az;
+      const lenSq = abx * abx + abz * abz;
+      if (lenSq < 1e-6) return Math.hypot(px - ax, pz - az);
+      const t = Math.max(0, Math.min(1, ((px - ax) * abx + (pz - az) * abz) / lenSq));
+      return Math.hypot(px - (ax + abx * t), pz - (az + abz * t));
+    }
+
+    // 將座標限制在球場全壘打牆內側，避免外野手穿牆或被卡死
+    function clampToOutfieldStadium(x, z, maxRadius = 96.5, maxZ = -18.0) {
+      let cx = Math.max(-78, Math.min(78, x));
+      let cz = Math.min(maxZ, z);
+      const r = Math.hypot(cx, cz);
+      if (r > maxRadius) {
+        const scale = maxRadius / r;
+        cx *= scale;
+        cz *= scale;
+      }
+      return new THREE.Vector3(cx, 0.02, cz);
+    }
+
+    function assignNearestFielder(targetX, targetZ, forceZone = null, useHysteresis = false) {
+      const isOutfieldZone = forceZone === 'outfield'
+        ? true
+        : forceZone === 'infield'
+          ? false
+          : (targetZ < -41.5 || Math.hypot(targetX, targetZ) > 43.5);
+
+      let bestIdx = -1;
+      let bestDist = Infinity;
+
+      fielders.forEach((f, idx) => {
+        if (isOutfieldZone && f.isInfield) return;
+        if (!isOutfieldZone && !f.isInfield) return;
+        const dist = Math.hypot(f.group.position.x - targetX, f.group.position.z - targetZ);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = idx;
+        }
+      });
+
+      if (bestIdx === -1) bestIdx = isOutfieldZone ? 5 : 1;
+
+      // 動態交接時加入滯後容差，避免兩名外野手在交界處來回抽搐切換
+      if (useHysteresis && state.activeFielderIdx >= 0 && fielders[state.activeFielderIdx]) {
+        const curr = fielders[state.activeFielderIdx];
+        if (curr.isInfield === !isOutfieldZone) {
+          const currDist = Math.hypot(curr.group.position.x - targetX, curr.group.position.z - targetZ);
+          if (currDist <= bestDist + 3.2) {
+            bestIdx = state.activeFielderIdx;
+          }
+        }
+      }
+
+      state.activeFielderIdx = bestIdx;
+
+      fielders.forEach((f, idx) => {
+        if (!f.ringMesh) return;
+        if (idx === bestIdx) {
+          f.ringMesh.material.color.setHex(0xfacc15);
+          f.ringMesh.material.opacity = 0.88;
+        } else {
+          f.ringMesh.material.color.setHex(0x38bdf8);
+          f.ringMesh.material.opacity = 0.35;
+        }
+      });
+
+      return bestIdx;
+    }
+
+    // 內野手斜向攔截路線：沿速度向量預判，嚴格限制於內野紅土內
+    function getInfieldInterceptDest(f, ballPos, h) {
+      if (!h.bounced && h.subType === 'flyball') {
+        const clampedX = Math.max(-28, Math.min(28, h.landingX));
+        const clampedZ = Math.max(-43.5, Math.min(-6.5, h.landingZ));
+        return new THREE.Vector3(clampedX, 0.02, clampedZ);
+      }
+      let tx = ballPos.x;
+      let tz = ballPos.z;
+      const spdSq = h.vx * h.vx + h.vz * h.vz;
+      if (spdSq > 1.5 && ballPos.z > f.group.position.z + 1.5) {
+        const rx = f.group.position.x - ballPos.x;
+        const rz = f.group.position.z - ballPos.z;
+        const projT = Math.max(0, Math.min(0.95, (rx * h.vx + rz * h.vz) / spdSq));
+        tx = ballPos.x + h.vx * projT;
+        tz = ballPos.z + h.vz * projT;
+      }
+      const clampedX = Math.max(-28, Math.min(28, tx));
+      const clampedZ = Math.max(-43.5, Math.min(-6.5, tz));
+      return new THREE.Vector3(clampedX, 0.02, clampedZ);
+    }
+
+    // 外野手預判落點與斜向截球路線（修正 z=-40 卡牆與先往本壘衝再折返）
+    function getOutfieldInterceptDest(f, ballPos, h) {
+      if (!h.bounced && (h.subType === 'flyball' || h.subType === 'linedrive')) {
+        return clampToOutfieldStadium(h.landingX, h.landingZ, 96.5, -20.0);
+      }
+      let tx = ballPos.x;
+      let tz = ballPos.z;
+      const spdSq = h.vx * h.vx + h.vz * h.vz;
+      if (spdSq > 4.0) {
+        const rx = f.group.position.x - ballPos.x;
+        const rz = f.group.position.z - ballPos.z;
+        const projT = Math.max(0.05, Math.min(0.85, (rx * h.vx + rz * h.vz) / spdSq));
+        tx = ballPos.x + h.vx * projT;
+        tz = ballPos.z + h.vz * projT;
+      }
+      return clampToOutfieldStadium(tx, tz, 96.5, -18.0);
+    }
+
+    // 非主追球外野手的協防補位點
+    function getOutfieldBackupDest(f, chaser, ballPos, h) {
+      const basePos = getShiftPosition(f);
+      if (!chaser || chaser.isInfield) return basePos;
+      const targetX = !h.bounced ? h.landingX : ballPos.x;
+      const targetZ = !h.bounced ? h.landingZ : ballPos.z;
+      const distToPlay = Math.hypot(basePos.x - targetX, basePos.z - targetZ);
+      if (distToPlay > 55) return basePos;
+      const bx = basePos.x + (targetX - basePos.x) * 0.42;
+      const bz = Math.min(basePos.z, targetZ - 6.5);
+      return clampToOutfieldStadium(bx, bz, 95.5, -36.0);
+    }
+
+    // 內野手動態補位分工：避免 2B 與 SS 在二壘重疊，並於 3B 離壘時由 SS 補防三壘
+    function getDynamicInfieldCoverDest(f, ballPos, chaserCode) {
+      const ballOnRight = ballPos.x >= 0;
+      if (f.code === '1B') {
+        return new THREE.Vector3(BASE_COORDS['1B'].x, 0.02, BASE_COORDS['1B'].z);
+      }
+      if (f.code === '3B') {
+        return new THREE.Vector3(BASE_COORDS['3B'].x, 0.02, BASE_COORDS['3B'].z);
+      }
+      if (f.code === '2B') {
+        if (chaserCode === 'SS') {
+          return new THREE.Vector3(BASE_COORDS['2B'].x, 0.02, BASE_COORDS['2B'].z);
+        }
+        // 球打向右半邊時 2B 擔任外野轉傳手，打向左半邊時 2B 補位二壘
+        return ballOnRight
+          ? new THREE.Vector3(12.5, 0.02, -31.5)
+          : new THREE.Vector3(BASE_COORDS['2B'].x, 0.02, BASE_COORDS['2B'].z);
+      }
+      if (f.code === 'SS') {
+        if (chaserCode === '3B') {
+          return new THREE.Vector3(BASE_COORDS['3B'].x + 1.2, 0.02, BASE_COORDS['3B'].z - 0.8);
+        }
+        if (chaserCode === '2B') {
+          return new THREE.Vector3(BASE_COORDS['2B'].x, 0.02, BASE_COORDS['2B'].z);
+        }
+        // 球打向右半邊時 SS 補位二壘，打向左半邊時 SS 擔任左外野轉傳手
+        return ballOnRight
+          ? new THREE.Vector3(BASE_COORDS['2B'].x, 0.02, BASE_COORDS['2B'].z)
+          : new THREE.Vector3(-12.5, 0.02, -31.5);
+      }
+      return getShiftPosition(f);
+    }
+
+    // 平滑轉身避免角色抽搐 180 度翻轉
+    function smoothTurnPlayer(group, targetX, targetZ, dt) {
+      const dx = targetX - group.position.x;
+      const dz = targetZ - group.position.z;
+      if (dx * dx + dz * dz < 0.001) return;
+      const desiredYaw = Math.atan2(dx, dz);
+      let diff = desiredYaw - group.rotation.y;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      group.rotation.y += diff * Math.min(1, dt * 9);
+    }
+
+    // =========================================================
+    // 5. 遊戲狀態、HUD 與鏡頭控制
+    // =========================================================
+    function isPlayerBattingNow() {
+      return (state.playerSide === 'away' && state.isTop) || (state.playerSide === 'home' && !state.isTop);
+    }
+
+    function showCallout(title, sub = '', colorClass = 'text-amber-300', durationMs = 2100) {
+      const banner = document.getElementById('callout-banner');
+      const titleEl = document.getElementById('callout-title');
+      const subEl = document.getElementById('callout-sub');
+      if (!banner || !titleEl || !subEl) return;
+
+      titleEl.className = `text-xl sm:text-2xl font-black tracking-wide ${colorClass}`;
+      titleEl.textContent = title;
+      subEl.textContent = sub;
+      banner.classList.add('show');
+
+      if (state.calloutTimer) clearTimeout(state.calloutTimer);
+      state.calloutTimer = setTimeout(() => {
+        banner.classList.remove('show');
+      }, durationMs);
+    }
+
+    function updateFieldingButtonsState(isOutfieldHit, extraBaseLevel = 1, isAirborneOutfield = false) {
+      const btn1B = document.getElementById('throw-btn-1B');
+      const hint = document.getElementById('fielding-situation-hint');
+      if (btn1B) {
+        if (isOutfieldHit) {
+          btn1B.disabled = true;
+          btn1B.innerHTML = '一壘<br><span class="text-[9px] text-emerald-300">(安全)</span>';
+        } else {
+          btn1B.disabled = false;
+          btn1B.textContent = '一壘';
+        }
+      }
+      if (hint) {
+        if (isAirborneOutfield && !isOutfieldHit) {
+          hint.textContent = '外野飛球！野手追蹤落點中…';
+        } else if (!isOutfieldHit) {
+          hint.textContent = '內野攔截！選擇封殺壘包';
+        } else if (extraBaseLevel >= 3) {
+          hint.textContent = '深遠三壘長打！快傳三壘或本壘阻殺';
+        } else if (extraBaseLevel >= 2) {
+          hint.textContent = '外野深遠長打！快傳二/三壘阻殺推進';
+        } else {
+          hint.textContent = '外野安打！傳二/三/本壘阻殺推進';
+        }
+      }
+    }
+
+    function setCameraPreset(preset, closeMenu = false) {
+      state.cameraPreset = preset;
+      const labels = {
+        stadium: '全場',
+        batting: '打擊',
+        pitching: '投球',
+        fielding: '守備',
+        runner: '跑壘'
+      };
+      const lbl = document.getElementById('cam-current-label');
+      if (lbl) lbl.textContent = labels[preset] || '打擊';
+
+      if (preset === 'batting') {
+        camTargetPos.set(0, 2.25, 5.9);
+        camTargetLook.set(0, 1.12, -18.0);
+      } else if (preset === 'pitching') {
+        camTargetPos.set(0.35, 2.95, -24.2);
+        camTargetLook.set(0, 1.02, 0.2);
+      } else if (preset === 'fielding') {
+        camTargetPos.set(0, 24.5, 25.0);
+        camTargetLook.set(0, 0.8, -36.0);
+      } else if (preset === 'stadium') {
+        camTargetPos.set(0, 36.0, 44.0);
+        camTargetLook.set(0, 0.5, -34.0);
+      } else if (preset === 'runner') {
+        camTargetPos.set(27.0, 8.5, -6.5);
+        camTargetLook.set(0, 1.0, -24.0);
+      }
+
+      // 打擊視角隱藏捕手避免擋住本壘視線
+      if (catcherGroup) {
+        catcherGroup.visible = preset !== 'batting';
+      }
+
+      if (closeMenu) {
+        const popup = document.getElementById('camera-popup');
+        if (popup) popup.classList.add('hidden');
+      }
+    }
+
+    function setPhase(newPhase) {
+      state.phase = newPhase;
+      const blMap = {
+        batting: 'bl-batting',
+        pitching: 'bl-pitching',
+        fielding: 'bl-fielding',
+        auto: 'bl-auto'
+      };
+      Object.entries(blMap).forEach(([k, id]) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('hidden', k !== newPhase);
+      });
+
+      const brBat = document.getElementById('br-batting');
+      const brPit = document.getElementById('br-pitching');
+      const brFld = document.getElementById('br-fielding');
+      if (brBat) brBat.classList.toggle('hidden', newPhase !== 'batting');
+      if (brPit) brPit.classList.toggle('hidden', newPhase !== 'pitching');
+      if (brFld) brFld.classList.toggle('hidden', newPhase !== 'fielding');
+
+      const szOverlay = document.getElementById('strike-zone-overlay');
+      if (szOverlay) {
+        szOverlay.style.opacity = (newPhase === 'batting' || newPhase === 'pitching') ? '1' : '0';
+      }
+
+      const badge = document.getElementById('phase-badge');
+      if (badge) {
+        const names = { batting: '打擊', pitching: '投球', fielding: '守備', auto: '自動' };
+        badge.textContent = names[newPhase] || '打擊';
+      }
+
+      if (newPhase === 'batting') setCameraPreset('batting');
+      else if (newPhase === 'pitching') setCameraPreset('pitching');
+      else if (newPhase === 'fielding') setCameraPreset('fielding');
+      else if (newPhase === 'auto') setCameraPreset('stadium');
+
+      updateReticleVisual();
+    }
+
+    function updateScoreboardUI() {
+      const awayEl = document.getElementById('score-away');
+      const homeEl = document.getElementById('score-home');
+      const innEl = document.getElementById('inning-display');
+      if (awayEl) awayEl.textContent = String(state.awayScore);
+      if (homeEl) homeEl.textContent = String(state.homeScore);
+      if (innEl) innEl.textContent = `${state.inning}局${state.isTop ? '上' : '下'}`;
+
+      const awayBadge = document.getElementById('away-you-badge');
+      const homeBadge = document.getElementById('home-you-badge');
+      if (awayBadge) awayBadge.classList.toggle('hidden', state.playerSide !== 'away');
+      if (homeBadge) homeBadge.classList.toggle('hidden', state.playerSide !== 'home');
+
+      for (let i = 1; i <= 3; i++) {
+        const d = document.getElementById(`b-dot-${i}`);
+        if (d) d.classList.toggle('ball-on', state.balls >= i);
+      }
+      for (let i = 1; i <= 2; i++) {
+        const ds = document.getElementById(`s-dot-${i}`);
+        if (ds) ds.classList.toggle('strike-on', state.strikes >= i);
+        const doEl = document.getElementById(`o-dot-${i}`);
+        if (doEl) doEl.classList.toggle('out-on', state.outs >= i);
+      }
+
+      // 迷你壘包與 3D 壘上跑壘員同步
+      for (let i = 0; i < 3; i++) {
+        const mb = document.getElementById(`mini-base-${i + 1}`);
+        if (mb) mb.classList.toggle('occupied', Boolean(state.bases[i]));
+        if (baseRunnersMeshes[i]) {
+          baseRunnersMeshes[i].visible = Boolean(state.bases[i]);
+        }
+      }
+
+      // 投手體力與球速顯示
+      const curP = state.pitchers[state.activePitcherIdx];
+      const pNameEl = document.getElementById('hud-pitcher-name');
+      const pVelEl = document.getElementById('hud-pitch-vel');
+      const pt = PITCH_TYPES[state.selectedPitchIdx];
+      if (pNameEl && curP) {
+        pNameEl.textContent = `${curP.name} (體力 ${Math.round(curP.stamina)}%)`;
+      }
+      if (pVelEl && pt && curP) {
+        const effVel = Math.round(pt.vel + curP.velBonus + state.trainVelBonus - (100 - curP.stamina) * 0.12);
+        pVelEl.textContent = `${effVel} km/h`;
+      }
+
+      renderBullpenList();
+    }
+
+    function updateReticleVisual() {
+      const reticle = document.getElementById('aim-reticle');
+      if (!reticle) return;
+      const pctX = 50 + state.aimX * 50;
+      const pctY = 50 - state.aimY * 50;
+      reticle.style.left = `${pctX}%`;
+      reticle.style.top = `${pctY}%`;
+      const inZone = Math.abs(state.aimX) <= 1.0 && Math.abs(state.aimY) <= 1.0;
+      reticle.style.borderColor = inZone ? '#38bdf8' : '#fb923c';
+    }
+
+    function flashActionButton(btnId) {
+      const btn = document.getElementById(btnId);
+      if (!btn) return;
+      btn.classList.add('btn-flash');
+      setTimeout(() => btn.classList.remove('btn-flash'), 140);
+    }
+
+    // =========================================================
+    // 6. 投球、打擊揮棒、盜壘與守備傳球核心流程
+    // =========================================================
+    function startPitch(isPlayerPitching) {
+      if (state.ballState !== 'idle' || state.gameOver || state.transitioningHalfInning) return;
+
+      // 開球前確保全場野手回到守備位置
+      fielders.forEach((f) => {
+        const homePos = getShiftPosition(f);
+        if (Math.hypot(f.group.position.x - homePos.x, f.group.position.z - homePos.z) > 0.6) {
+          f.group.position.copy(homePos);
+          f.group.lookAt(0, 0.02, 0);
+        }
+      });
+      if (landingMarkerMesh) landingMarkerMesh.visible = false;
+
+      const p = state.pitchers[state.activePitcherIdx];
+      const diff = DIFFICULTY_PRESETS[state.difficulty] || DIFFICULTY_PRESETS.normal;
+      const tempoMult = TEMPO_MULTIPLIERS[state.pitchTempo] || 1.08;
+
+      let pitchType;
+      let targetNormX;
+      let targetNormY;
+
+      if (isPlayerPitching) {
+        pitchType = PITCH_TYPES[state.selectedPitchIdx];
+        // 投球視角面向 +Z，水平方向需反轉才與畫面左右一致
+        const ctrlSpread = Math.max(0.03, (100 - Math.min(99, p.ctrl + state.trainCtrlBonus * 4)) * 0.005);
+        targetNormX = Math.max(-1.35, Math.min(1.35, -state.aimX + (Math.random() - 0.5) * ctrlSpread));
+        targetNormY = Math.max(-1.35, Math.min(1.35, state.aimY + (Math.random() - 0.5) * ctrlSpread));
+        p.stamina = Math.max(20, p.stamina - 2.2);
+      } else {
+        // AI 智慧配球
+        pitchType = PITCH_TYPES[Math.floor(Math.random() * PITCH_TYPES.length)];
+        const throwStrike = Math.random() < diff.aiStrikeProb || state.balls >= 3;
+        if (throwStrike) {
+          targetNormX = (Math.random() * 2 - 1) * 0.86;
+          targetNormY = (Math.random() * 2 - 1) * 0.86;
+        } else {
+          const edgeX = (Math.random() < 0.5 ? -1 : 1) * (1.08 + Math.random() * 0.25);
+          const edgeY = (Math.random() * 2 - 1) * 1.15;
+          if (Math.random() < 0.5) {
+            targetNormX = edgeX;
+            targetNormY = edgeY;
+          } else {
+            targetNormX = (Math.random() * 2 - 1) * 1.12;
+            targetNormY = (Math.random() < 0.5 ? -1 : 1) * (1.08 + Math.random() * 0.22);
+          }
+        }
+      }
+
+      // 將好球帶正規化座標轉為本壘 3D 進壘點
+      const zoneHalfW = 0.46;
+      const zoneHalfH = 0.48;
+      const zoneCenterY = 1.02;
+
+      const plateX = targetNormX * zoneHalfW;
+      const plateY = zoneCenterY + targetNormY * zoneHalfH;
+      const isStrikeZone = Math.abs(targetNormX) <= 1.0 && Math.abs(targetNormY) <= 1.0;
+
+      const velKmh = Math.round(pitchType.vel + (isPlayerPitching ? p.velBonus + state.trainVelBonus : 0));
+      // 舒適的投球飛行時間（本壘 z=0，延伸至捕手手套 z=1.5）
+      const basePlateTime = (1.16 + (154 - velKmh) * 0.008) * tempoMult;
+      const totalDuration = basePlateTime * (19.1 / 17.6);
+
+      const readout = document.getElementById('last-pitch-readout');
+      if (readout) {
+        readout.textContent = `${pitchType.short} · ${velKmh} km/h`;
+      }
+
+      const windupPill = document.getElementById('ai-windup-pill');
+      if (windupPill) windupPill.classList.remove('show');
+
+      state.pitchAnimTimer = 0.45;
+      state.ballState = 'pitching';
+      state.pitchData = {
+        pitchType,
+        velKmh,
+        startX: 0.22,
+        startY: 1.72,
+        startZ: -17.6,
+        plateX,
+        plateY,
+        endZ: 1.5,
+        targetNormX,
+        targetNormY,
+        isStrikeZone,
+        isPlayerPitching,
+        breakX: pitchType.breakX * 0.34,
+        breakY: pitchType.breakY * 0.32,
+        elapsed: 0,
+        plateTime: basePlateTime,
+        totalDuration,
+        swung: false,
+        aiDecided: false
+      };
+
+      playSfx('pitch');
+      updateScoreboardUI();
+    }
+
+    function triggerSwing() {
+      if (state.gameOver || state.transitioningHalfInning) return;
+      if (state.phase !== 'batting') return;
+
+      // 無論是否已經投球或球是不是壞球，按下揮棒一律給予立即揮棒動畫與按鈕閃爍回饋
+      flashActionButton('btn-swing');
+      state.swingAnimTimer = 0.32;
+      playSfx('swing');
+
+      if (state.ballState !== 'pitching' || !state.pitchData) return;
+      const p = state.pitchData;
+      if (p.swung) return;
+
+      // 只要球已經投出，任何出棒立即鎖定為已揮棒（修正早揮或追打壞球被吞掉的 Bug）
+      p.swung = true;
+
+      const ring = document.getElementById('pitch-landing-ring');
+      if (ring) ring.style.opacity = '0';
+
+      const u = p.elapsed / p.plateTime; // u = 1.0 代表球正好通過本壘板
+      const timingError = u - 1.0;       // 負數=太早，正數=太慢
+      const diff = DIFFICULTY_PRESETS[state.difficulty] || DIFFICULTY_PRESETS.normal;
+
+      // 計算準心與進壘點的正規化距離
+      const dx = state.aimX - p.targetNormX;
+      const dy = state.aimY - p.targetNormY;
+      const dist = Math.hypot(dx, dy);
+
+      // 判定是否揮空（太早 / 太慢 / 準心偏離）
+      const tooEarly = timingError < -(diff.timingWindow + 0.04);
+      const tooLate = timingError > (diff.timingWindow + 0.07);
+      const missedSpot = dist > diff.contactRadius;
+
+      if (tooEarly || tooLate || missedSpot) {
+        let reason = '準心偏掉！';
+        if (tooEarly) reason = '揮棒太早了！等縮圈變綠再揮';
+        else if (tooLate) reason = '揮棒太慢了！提早一點出棒';
+        else if (!p.isStrikeZone) reason = '追打壞球揮空！';
+
+        state.ballState = 'idle';
+        state.pitchData = null;
+        recordStrike('💨 揮棒落空！', reason);
+        return;
+      }
+
+      // 計算擊球品質（0 ~ 1）
+      const timingScore = Math.max(0, 1 - Math.abs(timingError) / (diff.timingWindow + 0.06));
+      const spotScore = Math.max(0, 1 - dist / diff.contactRadius);
+      const quality = Math.min(1, timingScore * 0.56 + spotScore * 0.44);
+
+      // 邊緣擦棒形成界外球
+      if (quality < 0.25 && Math.random() < 0.65) {
+        state.ballState = 'idle';
+        state.pitchData = null;
+        if (state.strikes < 2) state.strikes++;
+        playSfx('crack');
+        showCallout('🟡 界外球！', '擦棒界外，維持打席', 'text-amber-200', 1400);
+        updateScoreboardUI();
+        return;
+      }
+
+      launchBattedBall(quality, timingError, dy, p.plateX, p.plateY, diff.powerMult + state.trainPowBonus * 0.05);
+    }
+
+    function launchBattedBall(quality, timingError, aimDy, contactX, contactY, powerMult = 1.0) {
+      state.pitchData = null;
+
+      // 依揮棒早晚決定拉打（左外野）或推打（右外野）
+      const pullBias = Math.max(-1, Math.min(1, -timingError * 4.5 + (Math.random() - 0.5) * 0.65));
+      const sprayAngle = pullBias * 0.68; // 約 ±39 度界內
+
+      // 依準心高低與品質決定滾地、平飛、高飛或全壘打
+      let subType = 'grounder';
+      let isHomeRun = false;
+      let speed;
+      let launchDeg;
+
+      if (quality > 0.80 && Math.random() < 0.44 * powerMult) {
+        subType = 'flyball';
+        isHomeRun = true;
+        speed = (41.5 + Math.random() * 5.5) * Math.min(1.18, powerMult);
+        launchDeg = 27 + Math.random() * 8;
+      } else if (quality > 0.58) {
+        // 強勁平飛球或深遠外野安打／高飛球
+        if (Math.random() < 0.58) {
+          subType = 'linedrive';
+          speed = (31.5 + quality * 9.5) * powerMult;
+          launchDeg = 11 + Math.random() * 8;
+        } else {
+          subType = 'flyball';
+          speed = (30.0 + quality * 8.5) * powerMult;
+          launchDeg = 28 + Math.random() * 14;
+        }
+      } else if (quality > 0.34) {
+        if (Math.random() < 0.52) {
+          subType = 'grounder';
+          speed = (25.5 + quality * 9.0) * powerMult;
+          launchDeg = 2 + Math.random() * 6;
+        } else {
+          subType = 'linedrive';
+          speed = (24.0 + quality * 8.0) * powerMult;
+          launchDeg = 12 + Math.random() * 8;
+        }
+      } else {
+        // 軟弱滾地或內野小飛球
+        if (Math.random() < 0.65) {
+          subType = 'grounder';
+          speed = 17.5 + Math.random() * 6.5;
+          launchDeg = 1 + Math.random() * 5;
+        } else {
+          subType = 'flyball';
+          speed = 18.0 + Math.random() * 5.5;
+          launchDeg = 42 + Math.random() * 12;
+        }
+      }
+
+      const rad = (launchDeg * Math.PI) / 180;
+      const horizSpeed = speed * Math.cos(rad);
+      const vx = Math.sin(sprayAngle) * horizSpeed;
+      const vz = -Math.cos(sprayAngle) * horizSpeed;
+      const vy = speed * Math.sin(rad);
+      const startY = Math.max(0.55, contactY || 1.0);
+
+      if (ballMesh) {
+        ballMesh.position.set(contactX || 0, startY, 0);
+      }
+
+      // 預估第一落點並限制於牆內
+      const flightTime = (vy + Math.sqrt(vy * vy + 2 * 14.5 * Math.max(0.1, startY - 0.14))) / 14.5;
+      const rawLandingX = (contactX || 0) + vx * flightTime;
+      const rawLandingZ = vz * flightTime;
+      const clampedLanding = clampToOutfieldStadium(rawLandingX, rawLandingZ, 95.5, -5.0);
+      const landingX = clampedLanding.x;
+      const landingZ = clampedLanding.z;
+      const landingRadial = Math.hypot(landingX, landingZ);
+      const predictedOutfield = (subType === 'flyball' || subType === 'linedrive') && (landingZ < -41.5 || landingRadial > 43.5);
+
+      state.ballState = 'hit';
+      state.queuedThrowBase = null;
+      state.hitData = {
+        vx,
+        vy,
+        vz,
+        prevX: contactX || 0,
+        prevY: startY,
+        prevZ: 0,
+        subType,
+        isHomeRun,
+        landingX,
+        landingZ,
+        maxDistance: 0,
+        hitWall: false,
+        bounced: false,
+        fielded: false,
+        fieldedAt: 0,
+        outfieldAssigned: predictedOutfield,
+        outfieldReached: false,
+        elapsed: 0
+      };
+
+      // 啟動打者跑壘動畫（隨擊球距離動態升級目標壘包）
+      state.batterRunnerActive = true;
+      state.batterRunnerProgress = 0;
+      state.batterRunnerTargetBase = 1;
+      if (batterRunnerMesh) {
+        batterRunnerMesh.visible = true;
+        batterRunnerMesh.position.set(0, 0.02, 0);
+      }
+
+      // 依真實落點指派內野手或外野手
+      if (predictedOutfield) {
+        assignNearestFielder(landingX, landingZ, 'outfield', false);
+      } else {
+        const targetX = subType === 'flyball' ? landingX : vx * 0.85;
+        const targetZ = subType === 'flyball' ? landingZ : vz * 0.85;
+        assignNearestFielder(targetX, targetZ, 'infield', false);
+      }
+
+      if (isHomeRun) {
+        playSfx('homerun');
+        setCameraPreset('fielding');
+        showCallout('🔥 轟出大牆！全壘打！', '球直飛外野看台！', 'text-amber-300');
+      } else {
+        playSfx('crack');
+        const playerIsDefending = !isPlayerBattingNow();
+        if (playerIsDefending && state.phase !== 'auto') {
+          state.fieldingCountdown = state.fieldingMaxTime;
+          updateFieldingButtonsState(false, 1, predictedOutfield);
+          clearQueuedThrowHighlight();
+          setPhase('fielding');
+        } else {
+          setCameraPreset('fielding');
+        }
+      }
+    }
+
+    function clearQueuedThrowHighlight() {
+      ['1B', '2B', '3B', 'HB'].forEach((b) => {
+        const btn = document.getElementById(`throw-btn-${b}`);
+        if (btn) btn.classList.remove('queued');
+      });
+    }
+
+    function requestFielderThrow(targetBase) {
+      if (state.ballState !== 'hit' || !state.hitData) return;
+      // 外野安打禁止對一壘執行假封殺
+      if (targetBase === '1B' && state.hitData.outfieldReached) return;
+
+      if (state.hitData.fielded) {
+        executeFielderThrow(targetBase);
+      } else {
+        state.queuedThrowBase = targetBase;
+        clearQueuedThrowHighlight();
+        const btn = document.getElementById(`throw-btn-${targetBase}`);
+        if (btn) btn.classList.add('queued');
+      }
+    }
+
+    function executeFielderThrow(targetBase) {
+      if (!state.hitData || state.ballState !== 'hit') return;
+      const h = state.hitData;
+      const chaser = fielders[state.activeFielderIdx] || fielders[0];
+      const safeTarget = (targetBase === '1B' && h.outfieldReached) ? '2B' : targetBase;
+      const dest = BASE_COORDS[safeTarget] || BASE_COORDS['1B'];
+
+      const sx = chaser ? chaser.group.position.x : ballMesh.position.x;
+      const sz = chaser ? chaser.group.position.z : ballMesh.position.z;
+      const throwDist = Math.hypot(dest.x - sx, dest.z - sz);
+      const duration = Math.max(0.32, Math.min(0.95, throwDist / 44));
+
+      state.ballState = 'throw';
+      state.queuedThrowBase = null;
+      clearQueuedThrowHighlight();
+
+      state.throwData = {
+        startX: sx,
+        startY: 1.3,
+        startZ: sz,
+        endX: dest.x,
+        endY: 1.1,
+        endZ: dest.z,
+        targetBase: safeTarget,
+        elapsed: 0,
+        duration,
+        outfieldReached: h.outfieldReached,
+        maxDistance: h.maxDistance,
+        hitWall: h.hitWall,
+        fielderName: chaser ? chaser.name : '野手'
+      };
+
+      playSfx('pitch');
+    }
+
+    function resolveThrowArrival(td) {
+      state.ballState = 'idle';
+      state.hitData = null;
+      state.throwData = null;
+      state.batterRunnerActive = false;
+      if (batterRunnerMesh) batterRunnerMesh.visible = false;
+      if (landingMarkerMesh) landingMarkerMesh.visible = false;
+      playSfx('mitt');
+
+      // 依最遠擊球距離與撞牆狀態決定長打等級
+      const hitBases = td.outfieldReached
+        ? ((td.hitWall || td.maxDistance >= 84) ? 3 : (td.maxDistance >= 62 ? 2 : 1))
+        : 1;
+
+      if (!td.outfieldReached) {
+        // 內野滾地球：依打者跑向一壘進度判斷封殺或內野安打
+        if (td.targetBase === '1B') {
+          if (state.batterRunnerProgress < 0.96) {
+            recordOut('🧤 傳一壘刺殺出局！', `${td.fielderName} 精準長傳封殺打者`);
+          } else {
+            advanceRunnersOnHit(1, '⚡ 內野安打！', '打者靠腳程驚險搶上一壘');
+          }
+        } else if (td.targetBase === '2B' && state.bases[0]) {
+          state.bases[0] = false;
+          state.bases[0] = true; // 跑者二壘出局，打者野選上一壘
+          recordOut('🧤 傳二壘封殺！', '封殺前位跑者，打者野手選擇上一壘');
+        } else if (td.targetBase === '3B' && state.bases[1]) {
+          state.bases[1] = false;
+          state.bases[0] = true;
+          recordOut('🧤 傳三壘封殺！', '精彩抓下前位跑者');
+        } else if (td.targetBase === 'HB' && state.bases[2]) {
+          state.bases[2] = false;
+          state.bases[0] = true;
+          recordOut('🧤 本壘阻殺成功！', '守住關鍵失分！');
+        } else {
+          advanceRunnersOnHit(1, '⚾ 內野安打！', '未能即時封殺打者');
+        }
+      } else {
+        // 外野落地安打：打者至少上一壘；深遠球形成二壘／三壘安打，傳往進壘點有機會阻殺推進
+        const aggressiveBonus = state.runAggression === 'aggressive' ? 0.14 : 0;
+        const canTagOut = (td.targetBase === 'HB' && state.bases[2]) ||
+          (td.targetBase === '3B' && (state.bases[1] || hitBases >= 3)) ||
+          (td.targetBase === '2B' && hitBases >= 2);
+
+        if (canTagOut && Math.random() < (0.34 - aggressiveBonus)) {
+          // 阻殺試圖多推進的跑者，但若不是阻殺打者本身，打者仍保留安打上壘
+          if (td.targetBase === 'HB' && state.bases[2]) {
+            state.bases[2] = false;
+            if (!state.bases[0]) state.bases[0] = true;
+            recordOut('🔥 外野雷射肩本壘阻殺！', `${td.fielderName} 長傳本壘觸殺跑者！`);
+          } else if (td.targetBase === '3B' && hitBases < 3 && state.bases[1]) {
+            state.bases[1] = false;
+            state.bases[0] = true;
+            recordOut('🔥 外野長傳三壘阻殺！', `${td.fielderName} 精準抓下推進跑者`);
+          } else {
+            recordOut(`🔥 外野長傳${td.targetBase === '3B' ? '三壘' : '二壘'}觸殺！`, '跑者貪進壘包遭阻殺出局');
+          }
+        } else {
+          const hitTitles = {
+            1: '✅ 外野安打！',
+            2: '🔥 深遠二壘安打！',
+            3: '💥 牆邊三壘長打！'
+          };
+          const sub = td.hitWall
+            ? `直擊全壘打牆反彈（${Math.round(td.maxDistance)}m）`
+            : `落點距離 ${Math.round(td.maxDistance)}m`;
+          advanceRunnersOnHit(hitBases, hitTitles[hitBases] || '✅ 外野安打！', sub);
+        }
+      }
+    }
+
+    function attemptSteal(baseIdx) {
+      if (!state.started || state.gameOver || state.ballState !== 'idle') return;
+      if (!isPlayerBattingNow() || !state.bases[baseIdx]) return;
+
+      const nextIdx = baseIdx + 1;
+      if (nextIdx < 3 && state.bases[nextIdx]) {
+        showCallout('⚠️ 前方壘包有人', '無法發動單獨盜壘', 'text-slate-300', 1300);
+        return;
+      }
+
+      const successRate = (baseIdx === 2 ? 0.38 : 0.68) + (state.runAggression === 'aggressive' ? 0.08 : 0);
+      state.bases[baseIdx] = false;
+      if (Math.random() < successRate) {
+        if (nextIdx >= 3) {
+          addRuns(1);
+          playSfx('homerun');
+          showCallout('⚡ 盜本壘成功！', '奇襲搶下 1 分！', 'text-emerald-300');
+        } else {
+          state.bases[nextIdx] = true;
+          playSfx('mitt');
+          showCallout(`⚡ 盜上${nextIdx === 1 ? '二' : '三'}壘成功！`, '跑者精準滑壘安全上壘', 'text-emerald-300');
+        }
+      } else {
+        recordOut('🧤 盜壘遭阻殺出局！', '捕手快傳精準抓到盜壘跑者');
+        return;
+      }
+      updateScoreboardUI();
+      checkWalkOffOrEnd();
+    }
+
+    // =========================================================
+    // 7. 記分、好壞球、出局與換局邏輯
+    // =========================================================
+    function addRuns(runs) {
+      if (runs <= 0) return;
+      if (state.isTop) state.awayScore += runs;
+      else state.homeScore += runs;
+    }
+
+    function advanceRunnersOnHit(basesToAdvance, title, sub) {
+      let runs = 0;
+      const newBases = [false, false, false];
+      const extraAgg = state.runAggression === 'aggressive' && basesToAdvance < 4 ? 1 : 0;
+
+      for (let i = 2; i >= 0; i--) {
+        if (!state.bases[i]) continue;
+        const dest = i + basesToAdvance + (i === 1 && basesToAdvance === 1 && extraAgg && Math.random() < 0.5 ? 1 : 0);
+        if (dest >= 3) runs++;
+        else newBases[dest] = true;
+      }
+
+      if (basesToAdvance >= 4) {
+        runs++;
+      } else {
+        newBases[basesToAdvance - 1] = true;
+      }
+
+      state.bases = newBases;
+      state.balls = 0;
+      state.strikes = 0;
+      addRuns(runs);
+
+      const scoreText = runs > 0 ? `${sub}（進帳 ${runs} 分！）` : sub;
+      showCallout(title, scoreText, basesToAdvance >= 2 ? 'text-amber-300' : 'text-emerald-300');
+      updateScoreboardUI();
+      restoreManualPhaseAfterPlay();
+      checkWalkOffOrEnd();
+    }
+
+    function recordBall() {
+      state.balls++;
+      playSfx('mitt');
+      if (state.balls >= 4) {
+        state.balls = 0;
+        state.strikes = 0;
+        let runs = 0;
+        if (state.bases[0] && state.bases[1] && state.bases[2]) {
+          runs = 1;
+        } else if (state.bases[0] && state.bases[1]) {
+          state.bases[2] = true;
+        } else if (state.bases[0]) {
+          state.bases[1] = true;
+        }
+        state.bases[0] = true;
+        addRuns(runs);
+        showCallout('🚶 四壞球保送！', runs > 0 ? '滿壘擠回 1 分！' : '打者安全上一壘', 'text-emerald-300');
+        checkWalkOffOrEnd();
+      } else {
+        showCallout(`🟢 壞球 (${state.balls} 壞)`, '選球不錯！', 'text-emerald-300', 1200);
+      }
+      updateScoreboardUI();
+    }
+
+    function recordStrike(title = '🟡 好球！', sub = '') {
+      state.strikes++;
+      if (state.strikes >= 3) {
+        recordOut('🔥 三振出局！', sub || '打者遭三振出局');
+      } else {
+        playSfx('mitt');
+        showCallout(title, sub || `目前 ${state.strikes} 好球`, 'text-amber-300', 1300);
+        updateScoreboardUI();
+      }
+    }
+
+    function recordOut(title, sub) {
+      state.outs++;
+      state.balls = 0;
+      state.strikes = 0;
+      state.ballState = 'idle';
+      state.hitData = null;
+      state.throwData = null;
+      state.batterRunnerActive = false;
+      if (batterRunnerMesh) batterRunnerMesh.visible = false;
+      if (landingMarkerMesh) landingMarkerMesh.visible = false;
+
+      playSfx('out');
+      showCallout(title, sub, 'text-rose-400', 1900);
+      updateScoreboardUI();
+
+      if (state.outs >= 3) {
+        switchHalfInning();
+      } else {
+        restoreManualPhaseAfterPlay();
+      }
+    }
+
+    function restoreManualPhaseAfterPlay() {
+      if (state.gameOver || state.transitioningHalfInning) return;
+      if (state.autoGame) {
+        setPhase('auto');
+      } else {
+        setPhase(isPlayerBattingNow() ? 'batting' : 'pitching');
+      }
+    }
+
+    function checkWalkOffOrEnd() {
+      if (state.gameOver) return;
+      // 末局下半主隊超前即再見勝
+      if (!state.isTop && state.inning >= state.maxInnings && state.homeScore > state.awayScore) {
+        finishGame('🔥 再見勝利！藍焰隊逆轉奪勝！');
+      }
+    }
+
+    function switchHalfInning() {
+      if (state.transitioningHalfInning || state.gameOver) return;
+      state.transitioningHalfInning = true;
+      state.aiWindupTimer = 0;
+
+      const windupPill = document.getElementById('ai-windup-pill');
+      if (windupPill) windupPill.classList.remove('show');
+      const landingRing = document.getElementById('pitch-landing-ring');
+      if (landingRing) landingRing.style.opacity = '0';
+      if (landingMarkerMesh) landingMarkerMesh.visible = false;
+
+      setTimeout(() => {
+        state.transitioningHalfInning = false;
+        if (state.gameOver) return;
+
+        // 檢查九局上結束時主隊是否已經領先
+        if (state.isTop && state.inning >= state.maxInnings && state.homeScore > state.awayScore) {
+          finishGame('藍焰隊提前鎖定勝利！');
+          return;
+        }
+        // 檢查九局下結束是否分出勝負
+        if (!state.isTop && state.inning >= state.maxInnings && state.awayScore !== state.homeScore) {
+          finishGame(state.awayScore > state.homeScore ? '赤隼隊贏得比賽！' : '藍焰隊贏得比賽！');
+          return;
+        }
+
+        if (state.isTop) {
+          state.isTop = false;
+        } else {
+          state.isTop = true;
+          state.inning++;
+        }
+
+        state.outs = 0;
+        state.balls = 0;
+        state.strikes = 0;
+        state.bases = [false, false, false];
+        syncTeamUniformColors();
+        updateScoreboardUI();
+
+        const halfLabel = `${state.inning}局${state.isTop ? '上' : '下'}`;
+        showCallout(`🔄 攻守交換 · ${halfLabel}`, isPlayerBattingNow() ? '輪到你進攻打擊！' : '輪到你登板投球！', 'text-sky-300', 2200);
+        restoreManualPhaseAfterPlay();
+      }, 1550);
+    }
+
+    function finishGame(reason) {
+      state.gameOver = true;
+      state.ballState = 'idle';
+      state.autoGame = false;
+      const overlay = document.getElementById('gameover-overlay');
+      const titleEl = document.getElementById('gameover-title');
+      const subEl = document.getElementById('gameover-subtitle');
+      const awayEl = document.getElementById('gameover-away-score');
+      const homeEl = document.getElementById('gameover-home-score');
+
+      if (titleEl) titleEl.textContent = state.awayScore > state.homeScore ? '🦅 赤隼隊獲勝！' : '🔥 藍焰隊獲勝！';
+      if (subEl) subEl.textContent = reason;
+      if (awayEl) awayEl.textContent = String(state.awayScore);
+      if (homeEl) homeEl.textContent = String(state.homeScore);
+      if (overlay) {
+        overlay.classList.remove('hidden');
+        overlay.classList.add('flex');
+      }
+      playSfx('homerun');
+    }
+
+    // =========================================================
+    // 8. 選單互動、陣營切換、養成與匯出 index.html
+    // =========================================================
+    function selectPlayerSide(side) {
+      state.playerSide = side;
+      const awayBtn = document.getElementById('side-btn-away');
+      const homeBtn = document.getElementById('side-btn-home');
+      if (awayBtn && homeBtn) {
+        if (side === 'away') {
+          awayBtn.className = 'p-3 rounded-2xl border-2 border-rose-400 bg-rose-500/20 text-left transition cursor-pointer';
+          homeBtn.className = 'p-3 rounded-2xl border border-slate-600 bg-slate-800/60 text-left transition hover:border-sky-400 cursor-pointer';
+        } else {
+          awayBtn.className = 'p-3 rounded-2xl border border-slate-600 bg-slate-800/60 text-left transition hover:border-rose-400 cursor-pointer';
+          homeBtn.className = 'p-3 rounded-2xl border-2 border-sky-400 bg-sky-500/20 text-left transition cursor-pointer';
+        }
+      }
+      updateScoreboardUI();
+    }
+
+    function setDifficulty(level) {
+      if (!DIFFICULTY_PRESETS[level]) return;
+      state.difficulty = level;
+      ['easy', 'normal', 'pro'].forEach((k) => {
+        const sBtn = document.getElementById(`start-diff-${k}`);
+        const mBtn = document.getElementById(`menu-diff-${k}`);
+        const active = k === level;
+        const activeCls = 'py-2 px-2 rounded-xl border-2 border-amber-400 bg-amber-500/20 text-xs font-bold text-amber-200 transition cursor-pointer';
+        const idleCls = 'py-2 px-2 rounded-xl border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition cursor-pointer';
+        if (sBtn) sBtn.className = active ? activeCls : idleCls;
+        if (mBtn) mBtn.className = active ? activeCls : idleCls;
+      });
+      if (state.started) {
+        showCallout(`🎚️ 難度：${DIFFICULTY_PRESETS[level].label}`, '已即時套用打擊與守備參數', 'text-amber-300', 1400);
+      }
+    }
+
+    function setPitchTempo(tempo) {
+      if (!TEMPO_MULTIPLIERS[tempo]) return;
+      state.pitchTempo = tempo;
+      ['slow', 'normal', 'fast'].forEach((k) => {
+        const btn = document.getElementById(`speed-btn-${k}`);
+        if (!btn) return;
+        btn.className = k === tempo
+          ? 'py-2 rounded-xl text-xs font-bold border-2 border-sky-400 bg-sky-500/20 text-sky-200 cursor-pointer'
+          : 'py-2 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800/70 cursor-pointer';
+      });
+    }
+
+    function startMatch() {
+      ensureAudioCtx();
+      state.started = true;
+      state.gameOver = false;
+      const overlay = document.getElementById('start-overlay');
+      if (overlay) overlay.classList.add('hidden');
+      syncTeamUniformColors();
+      updateScoreboardUI();
+      restoreManualPhaseAfterPlay();
+      showCallout('⚾ 比賽開始！', isPlayerBattingNow() ? '你先攻！準備迎接第一球' : '你先守！選擇球路與位置投球', 'text-amber-300', 2200);
+    }
+
+    function resetFullGame(autoStart = false) {
+      state.gameOver = false;
+      state.transitioningHalfInning = false;
+      state.inning = 1;
+      state.isTop = true;
+      state.awayScore = 0;
+      state.homeScore = 0;
+      state.balls = 0;
+      state.strikes = 0;
+      state.outs = 0;
+      state.bases = [false, false, false];
+      state.ballState = 'idle';
+      state.pitchData = null;
+      state.hitData = null;
+      state.throwData = null;
+      state.autoGame = false;
+      state.aiWindupTimer = 0;
+      state.batterRunnerActive = false;
+
+      if (batterRunnerMesh) batterRunnerMesh.visible = false;
+      const landingRing = document.getElementById('pitch-landing-ring');
+      if (landingRing) landingRing.style.opacity = '0';
+      if (landingMarkerMesh) landingMarkerMesh.visible = false;
+
+      state.pitchers.forEach((p) => { p.stamina = 100; });
+      state.trainPoints = 3;
+      state.trainVelBonus = 0;
+      state.trainCtrlBonus = 0;
+      state.trainPowBonus = 0;
+
+      const over = document.getElementById('gameover-overlay');
+      if (over) {
+        over.classList.add('hidden');
+        over.classList.remove('flex');
+      }
+
+      syncTeamUniformColors();
+      updateScoreboardUI();
+      updateTrainingUI();
+      toggleDrawer(false);
+
+      if (autoStart) {
+        startMatch();
+      }
+    }
+
+    function applyGameMode(mode) {
+      resetFullGame(true);
+      if (mode === 'standard') {
+        state.maxInnings = 9;
+        showCallout('🏟️ 標準 9 局賽事', '完整職棒規則開打', 'text-sky-300');
+      } else if (mode === 'quick3') {
+        state.maxInnings = 3;
+        showCallout('⚡ 3 局快打模式', '高張力短局數決勝負', 'text-amber-300');
+      } else if (mode === 'tiebreak') {
+        state.maxInnings = 9;
+        state.inning = 9;
+        state.bases = [true, true, false];
+        updateScoreboardUI();
+        showCallout('🔥 九局突破僵局！', '一二壘有人直接開打！', 'text-rose-400');
+      } else if (mode === 'derby') {
+        setDifficulty('easy');
+        setPitchTempo('slow');
+        state.playerSide = 'away';
+        state.isTop = true;
+        setPhase('batting');
+        showCallout('💥 全壘打練習模式', '輕鬆難度＋慢速球，盡情開轟！', 'text-amber-300');
+      }
+    }
+
+    function toggleAI() {
+      state.aiEnabled = !state.aiEnabled;
+      const btn = document.getElementById('btn-toggle-ai');
+      if (btn) {
+        btn.textContent = state.aiEnabled ? '開啟' : '關閉';
+        btn.className = state.aiEnabled
+          ? 'px-3 py-1 rounded-lg text-xs font-extrabold bg-emerald-500/25 text-emerald-300 border border-emerald-400/50 cursor-pointer'
+          : 'px-3 py-1 rounded-lg text-xs font-extrabold bg-slate-700 text-slate-300 border border-slate-500 cursor-pointer';
+      }
+    }
+
+    function toggleAutoGame() {
+      state.autoGame = !state.autoGame;
+      if (state.autoGame) {
+        state.prevManualPhase = state.phase;
+        setPhase('auto');
+        showCallout('🤖 自動比賽啟動', 'AI 接管雙方投打與守備', 'text-emerald-300', 1600);
+      } else {
+        restoreManualPhaseAfterPlay();
+        showCallout('🎮 已切回手動操作', '你已重新接管球隊', 'text-sky-300', 1500);
+      }
+      toggleDrawer(false);
+    }
+
+    function forceSwitchSide(targetPhase) {
+      if (targetPhase === 'batting' && !isPlayerBattingNow()) {
+        state.isTop = state.playerSide === 'away';
+      } else if (targetPhase === 'pitching' && isPlayerBattingNow()) {
+        state.isTop = state.playerSide !== 'away';
+      }
+      state.ballState = 'idle';
+      state.pitchData = null;
+      state.hitData = null;
+      state.autoGame = false;
+      syncTeamUniformColors();
+      updateScoreboardUI();
+      setPhase(targetPhase);
+      toggleDrawer(false);
+    }
+
+    function setRunAggression(mode) {
+      state.runAggression = mode;
+      const safeBtn = document.getElementById('run-mode-safe');
+      const aggBtn = document.getElementById('run-mode-agg');
+      if (safeBtn && aggBtn) {
+        safeBtn.className = mode === 'safe'
+          ? 'flex-1 py-1.5 px-2.5 rounded-xl text-xs font-extrabold border border-sky-400 bg-sky-500/25 text-sky-200 transition cursor-pointer'
+          : 'flex-1 py-1.5 px-2.5 rounded-xl text-xs font-extrabold border border-slate-600 bg-slate-800/70 text-slate-300 transition cursor-pointer';
+        aggBtn.className = mode === 'aggressive'
+          ? 'flex-1 py-1.5 px-2.5 rounded-xl text-xs font-extrabold border border-amber-400 bg-amber-500/25 text-amber-200 transition cursor-pointer'
+          : 'flex-1 py-1.5 px-2.5 rounded-xl text-xs font-extrabold border border-slate-600 bg-slate-800/70 text-slate-300 transition cursor-pointer';
+      }
+    }
+
+    function setDefenseShift(shift) {
+      state.defenseShift = shift;
+      ['normal', 'infieldIn', 'outfieldDeep'].forEach((k) => {
+        const hudBtn = document.getElementById(`shift-hud-${k}`);
+        const menuBtn = document.getElementById(`shift-menu-${k}`);
+        const active = k === shift;
+        if (hudBtn) {
+          hudBtn.className = active
+            ? 'flex-1 py-1 rounded-lg text-[10px] font-bold border border-sky-400 bg-sky-500/25 text-sky-200 cursor-pointer'
+            : 'flex-1 py-1 rounded-lg text-[10px] font-bold border border-slate-600 bg-slate-800/60 text-slate-300 cursor-pointer';
+        }
+        if (menuBtn) {
+          menuBtn.className = active
+            ? 'py-2 rounded-xl text-xs font-bold border border-sky-400 bg-sky-500/25 text-sky-200 cursor-pointer'
+            : 'py-2 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800/70 cursor-pointer';
+        }
+      });
+    }
+
+    function renderPitchTypeButtons() {
+      const grid = document.getElementById('pitch-type-grid');
+      if (!grid) return;
+      grid.innerHTML = PITCH_TYPES.map((pt, idx) => {
+        const active = idx === state.selectedPitchIdx;
+        const cls = active
+          ? 'py-1.5 px-1 rounded-lg text-[11px] font-extrabold border border-amber-400 bg-amber-500/25 text-amber-200 cursor-pointer'
+          : 'py-1.5 px-1 rounded-lg text-[11px] font-bold border border-slate-700 bg-slate-800/75 text-slate-300 hover:border-slate-500 cursor-pointer';
+        return `<button onclick="selectPitchType(${idx})" class="${cls}">${pt.short}</button>`;
+      }).join('');
+    }
+
+    function selectPitchType(idx) {
+      state.selectedPitchIdx = idx;
+      renderPitchTypeButtons();
+      updateScoreboardUI();
+    }
+
+    function renderBullpenList() {
+      const list = document.getElementById('bullpen-list');
+      if (!list) return;
+      list.innerHTML = state.pitchers.map((p, idx) => {
+        const active = idx === state.activePitcherIdx;
+        return `
+          <div class="p-2.5 rounded-xl border ${active ? 'border-amber-400 bg-amber-500/15' : 'border-slate-700 bg-slate-800/70'} flex items-center justify-between gap-2">
+            <div class="flex-1">
+              <div class="text-xs font-extrabold text-white">${p.name} <span class="text-[10px] text-slate-400 font-normal">· ${p.role}</span></div>
+              <div class="w-full h-1.5 bg-slate-900 rounded-full mt-1 overflow-hidden">
+                <div class="h-full ${p.stamina > 50 ? 'bg-emerald-400' : 'bg-amber-400'}" style="width:${p.stamina}%"></div>
+              </div>
+            </div>
+            <button onclick="selectPitcher(${idx})" class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${active ? 'bg-amber-500 text-slate-950' : 'bg-sky-600 text-white hover:bg-sky-500'} cursor-pointer">
+              ${active ? '登板中' : '換投'}
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function selectPitcher(idx) {
+      state.activePitcherIdx = idx;
+      updateScoreboardUI();
+      showCallout(`⚾ 更換投手：${state.pitchers[idx].name}`, state.pitchers[idx].role, 'text-sky-300', 1500);
+    }
+
+    function updateTrainingUI() {
+      const pts = document.getElementById('train-points-display');
+      if (pts) pts.textContent = String(state.trainPoints);
+      const velLbl = document.getElementById('stat-vel-label');
+      const ctrlLbl = document.getElementById('stat-ctrl-label');
+      const powLbl = document.getElementById('stat-pow-label');
+      if (velLbl) velLbl.textContent = `目前加成：+${state.trainVelBonus} km/h`;
+      if (ctrlLbl) ctrlLbl.textContent = `目前加成：+${state.trainCtrlBonus * 4}%`;
+      if (powLbl) powLbl.textContent = `目前加成：+${state.trainPowBonus * 5}%`;
+      document.querySelectorAll('.train-btn').forEach((btn) => {
+        btn.disabled = state.trainPoints <= 0;
+      });
+    }
+
+    function trainStat(type) {
+      if (state.trainPoints <= 0) return;
+      state.trainPoints--;
+      if (type === 'vel') state.trainVelBonus += 3;
+      else if (type === 'ctrl') state.trainCtrlBonus += 1;
+      else if (type === 'pow') state.trainPowBonus += 1;
+      else if (type === 'stamina') state.pitchers[state.activePitcherIdx].stamina = 100;
+      updateTrainingUI();
+      updateScoreboardUI();
+      showCallout('💪 訓練完成！', '球員能力已即時提升', 'text-emerald-300', 1300);
+    }
+
+    function toggleDrawer(open) {
+      const drawer = document.getElementById('coach-drawer');
+      const backdrop = document.getElementById('drawer-backdrop');
+      if (!drawer || !backdrop) return;
+      drawer.classList.toggle('open', open);
+      backdrop.classList.toggle('hidden', !open);
+    }
+
+    function switchDrawerTab(tab) {
+      ['match', 'bullpen', 'train'].forEach((k) => {
+        const panel = document.getElementById(`drawer-tab-${k}`);
+        const btn = document.getElementById(`tab-btn-${k}`);
+        if (panel) panel.classList.toggle('hidden', k !== tab);
+        if (btn) {
+          btn.className = k === tab
+            ? 'py-1.5 rounded-xl text-xs font-extrabold bg-amber-500/25 text-amber-300 border border-amber-400/50 cursor-pointer'
+            : 'py-1.5 rounded-xl text-xs font-extrabold text-slate-300 hover:bg-slate-800 cursor-pointer';
+        }
+      });
+    }
+
+    // 產出乾淨可獨立啟動的 HTML 字串（重置遮罩、選單與畫布）
+    function buildCleanExportHtml() {
+      const clone = document.documentElement.cloneNode(true);
+      const canvasHost = clone.querySelector('#canvas-container');
+      if (canvasHost) canvasHost.innerHTML = '';
+      const loader = clone.querySelector('#loading-overlay');
+      if (loader) {
+        loader.style.opacity = '1';
+        loader.style.display = 'flex';
+      }
+      const startOv = clone.querySelector('#start-overlay');
+      if (startOv) startOv.classList.remove('hidden');
+      const overOv = clone.querySelector('#gameover-overlay');
+      if (overOv) {
+        overOv.classList.add('hidden');
+        overOv.classList.remove('flex');
+      }
+      const drawer = clone.querySelector('#coach-drawer');
+      if (drawer) drawer.classList.remove('open');
+      const backdrop = clone.querySelector('#drawer-backdrop');
+      if (backdrop) backdrop.classList.add('hidden');
+      return '<!DOCTYPE html>\n' + clone.outerHTML;
+    }
+
+    // 匯出乾淨可獨立啟動的 index.html 供上傳 GitHub Pages
+    function downloadIndexHtml() {
+      try {
+        const htmlText = buildCleanExportHtml();
+        const blob = new Blob([htmlText], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'index.html';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showCallout('💾 已下載 index.html', '請拖曳至 GitHub 專案頁面上傳覆蓋', 'text-emerald-300', 2400);
+      } catch (err) {
+        showCallout('⚠️ 下載失敗', '請改點「📋 複製完整程式碼」', 'text-rose-400', 2000);
+      }
+    }
+
+    // 使用相容於 iFrame 的方式一鍵複製完整 HTML 原始碼
+    function copyFullHtml() {
+      try {
+        const htmlText = buildCleanExportHtml();
+        const ta = document.createElement('textarea');
+        ta.value = htmlText;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (ok) {
+          showCallout('📋 已複製完整程式碼', '到 GitHub 編輯 index.html 直接貼上儲存即可！', 'text-sky-300', 2400);
+        } else {
+          showCallout('⚠️ 複製受限', '請直接點「💾 下載 index.html」', 'text-amber-300', 2200);
+        }
+      } catch (err) {
+        showCallout('⚠️ 複製失敗', '請直接點「💾 下載 index.html」', 'text-rose-400', 2000);
+      }
+    }
+
+    // =========================================================
+    // 9. 鍵盤、滑鼠（含右鍵捕獲零延遲）與手機觸控輸入
+    // =========================================================
+    function triggerPrimaryAction() {
+      const now = performance.now();
+      if (now - state.lastActionTriggerMs < 180) return;
+      state.lastActionTriggerMs = now;
+
+      if (!state.started || state.gameOver || state.transitioningHalfInning) return;
+      const drawer = document.getElementById('coach-drawer');
+      if (drawer && drawer.classList.contains('open')) return;
+
+      if (state.phase === 'batting') {
+        triggerSwing();
+      } else if (state.phase === 'pitching') {
+        flashActionButton('btn-throw-pitch');
+        startPitch(true);
+      }
+    }
+
+    function setupInputHandlers() {
+      // 滑鼠移動相對於好球帶 1:1 瞄準（支援追打界外壞球 -1.35 ~ 1.35）
+      window.addEventListener('mousemove', (e) => {
+        if (!state.started || (state.phase !== 'batting' && state.phase !== 'pitching')) return;
+        const sz = document.getElementById('strike-zone-overlay');
+        if (!sz) return;
+        const rect = sz.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        const nx = (e.clientX - (rect.left + rect.width / 2)) / (rect.width / 2);
+        const ny = ((rect.top + rect.height / 2) - e.clientY) / (rect.height / 2);
+        state.aimX = Math.max(-1.35, Math.min(1.35, nx));
+        state.aimY = Math.max(-1.35, Math.min(1.35, ny));
+        updateReticleVisual();
+      });
+
+      // 手機左側相對位移虛擬觸控瞄準（僅限觸控，絕不影響滑鼠）
+      const pad = document.getElementById('mobile-aim-pad');
+      let lastTouch = null;
+      if (pad) {
+        pad.addEventListener('pointerdown', (e) => {
+          if (e.pointerType !== 'touch') return;
+          lastTouch = { x: e.clientX, y: e.clientY };
+        });
+        pad.addEventListener('pointermove', (e) => {
+          if (e.pointerType !== 'touch' || !lastTouch) return;
+          const dx = (e.clientX - lastTouch.x) * 0.014;
+          const dy = (lastTouch.y - e.clientY) * 0.014;
+          lastTouch = { x: e.clientX, y: e.clientY };
+          state.aimX = Math.max(-1.35, Math.min(1.35, state.aimX + dx));
+          state.aimY = Math.max(-1.35, Math.min(1.35, state.aimY + dy));
+          updateReticleVisual();
+        });
+        pad.addEventListener('pointerup', () => { lastTouch = null; });
+        pad.addEventListener('pointercancel', () => { lastTouch = null; });
+      }
+
+      // 捕獲階段攔截右鍵（100% 觸發揮棒／投球並停用瀏覽器右鍵選單）
+      window.addEventListener('contextmenu', (e) => {
+        if (!state.started) return;
+        const drawer = document.getElementById('coach-drawer');
+        if (drawer && drawer.classList.contains('open')) return;
+        e.preventDefault();
+        if (state.phase === 'batting' || state.phase === 'pitching') {
+          triggerPrimaryAction();
+        }
+      }, { capture: true });
+
+      window.addEventListener('pointerdown', (e) => {
+        if (!state.started) return;
+        // 右鍵（button === 2）：在任何畫布或 HUD 上立即觸發
+        if (e.button === 2 && (state.phase === 'batting' || state.phase === 'pitching')) {
+          e.preventDefault();
+          triggerPrimaryAction();
+          return;
+        }
+        // 左鍵（button === 0）：點擊 3D 畫布空白處立即觸發（避開所有按鈕與選單）
+        if (e.button === 0 && (state.phase === 'batting' || state.phase === 'pitching')) {
+          if (e.target.closest('button, aside, #camera-popup, #start-overlay, #gameover-overlay')) return;
+          triggerPrimaryAction();
+        }
+      }, { capture: true });
+
+      // 右下角揮棒與投球大按鈕零延遲監聽
+      const btnSwing = document.getElementById('btn-swing');
+      if (btnSwing) {
+        btnSwing.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          triggerPrimaryAction();
+        });
+      }
+
+      const btnThrowPitch = document.getElementById('btn-throw-pitch');
+      if (btnThrowPitch) {
+        btnThrowPitch.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          triggerPrimaryAction();
+        });
+      }
+
+      // 鍵盤快捷鍵
+      window.addEventListener('keydown', (e) => {
+        if (!state.started || state.gameOver) return;
+        if (e.code === 'Space') {
+          e.preventDefault();
+          triggerPrimaryAction();
+        } else if (e.key === '1') {
+          setRunAggression('safe');
+        } else if (e.key === '2') {
+          setRunAggression('aggressive');
+        } else if (state.phase === 'fielding') {
+          const k = e.key.toLowerCase();
+          if (k === 'w') requestFielderThrow('2B');
+          else if (k === 'd') requestFielderThrow('1B');
+          else if (k === 'a') requestFielderThrow('3B');
+          else if (k === 's') requestFielderThrow('HB');
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        if (!camera || !renderer) return;
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    // =========================================================
+    // 10. 主動畫與物理模擬迴圈
+    // =========================================================
+    let lastFrameTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+      lastFrameTime = now;
+
+      // 1. AI 自動投球節奏（打擊模式或自動比賽模式）
+      if (state.started && !state.gameOver && !state.transitioningHalfInning && state.ballState === 'idle') {
+        const shouldAiPitch = (state.phase === 'batting' && state.aiEnabled) || state.phase === 'auto';
+        if (shouldAiPitch) {
+          state.aiWindupTimer += dt;
+          const pill = document.getElementById('ai-windup-pill');
+          if (pill && state.aiWindupTimer > 0.2) {
+            pill.classList.add('show');
+          }
+          if (state.aiWindupTimer >= 1.35) {
+            state.aiWindupTimer = 0;
+            startPitch(false);
+          }
+        } else {
+          state.aiWindupTimer = 0;
+        }
+      }
+
+      // 2. 投球飛行物理、進壘縮圈與 AI 打擊決策
+      if (state.ballState === 'pitching' && state.pitchData && ballMesh) {
+        const p = state.pitchData;
+        p.elapsed += dt;
+        const u = p.elapsed / p.plateTime; // 0 = 離手, 1 = 過本壘
+
+        // 末段變化軌跡：確保 u = 1.0 時精準通過 (plateX, plateY, 0)
+        const baseX = p.startX + (p.plateX - p.startX) * u;
+        const baseY = p.startY + (p.plateY - p.startY) * u;
+        const z = p.startZ + (0 - p.startZ) * u;
+        const curveFactor = u * (1 - u); // 在本壘前先往反方向弧線、於 u=1 收斂進目標點
+        const curX = baseX - p.breakX * curveFactor * 2.2;
+        const curY = Math.max(0.18, baseY - p.breakY * curveFactor * 2.2 + Math.sin(Math.min(1, u) * Math.PI) * 0.22);
+
+        ballMesh.position.set(curX, curY, z);
+        if (ballShadowMesh) {
+          ballShadowMesh.position.set(curX, 0.03, z);
+        }
+
+        // 進壘縮圈提示（黃=好球、藍=壞球、亮綠=最佳甜蜜揮棒時機）
+        const ring = document.getElementById('pitch-landing-ring');
+        if (ring) {
+          if (!p.isPlayerPitching && state.phase === 'batting' && !p.swung) {
+            const pctX = 50 + p.targetNormX * 50;
+            const pctY = 50 - p.targetNormY * 50;
+            const scale = Math.max(0.55, 2.35 - u * 1.35);
+            const inSweetWindow = u >= 0.80 && u <= 1.04;
+            ring.style.left = `${pctX}%`;
+            ring.style.top = `${pctY}%`;
+            ring.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(2)})`;
+            ring.style.opacity = u < 1.12 ? '0.92' : '0';
+
+            if (inSweetWindow) {
+              ring.style.borderColor = '#4ade80';
+              ring.style.color = '#4ade80';
+              ring.style.boxShadow = '0 0 22px rgba(74, 222, 128, 0.95)';
+            } else if (p.isStrikeZone) {
+              ring.style.borderColor = '#facc15';
+              ring.style.color = '#facc15';
+              ring.style.boxShadow = '0 0 14px rgba(250, 204, 21, 0.7)';
+            } else {
+              ring.style.borderColor = '#38bdf8';
+              ring.style.color = '#38bdf8';
+              ring.style.boxShadow = '0 0 14px rgba(56, 189, 248, 0.7)';
+            }
+          } else {
+            ring.style.opacity = '0';
+          }
+        }
+
+        // AI 打者揮棒判斷（玩家投球或自動比賽時）
+        const aiIsBatting = p.isPlayerPitching || state.phase === 'auto';
+        if (aiIsBatting && !p.aiDecided && u >= 0.94) {
+          p.aiDecided = true;
+          const diff = DIFFICULTY_PRESETS[state.difficulty] || DIFFICULTY_PRESETS.normal;
+          const willSwing = p.isStrikeZone ? (Math.random() < 0.76) : (Math.random() < 0.24);
+          if (willSwing) {
+            p.swung = true;
+            state.swingAnimTimer = 0.32;
+            playSfx('swing');
+            if (Math.random() < diff.aiSwingAcc) {
+              const q = 0.28 + Math.random() * 0.62;
+              launchBattedBall(q, (Math.random() - 0.5) * 0.16, 0, p.plateX, p.plateY, 0.96);
+            } else {
+              state.ballState = 'idle';
+              state.pitchData = null;
+              recordStrike('💨 AI 揮棒落空！', '精彩配球騙到打者');
+            }
+          }
+        }
+
+        // 球進入捕手手套（未揮棒的好壞球結算）
+        if (state.ballState === 'pitching' && p.elapsed >= p.totalDuration) {
+          if (ring) ring.style.opacity = '0';
+          const wasStrike = p.isStrikeZone;
+          state.ballState = 'idle';
+          state.pitchData = null;
+          if (wasStrike) {
+            recordStrike('🟡 好球進壘！', '打者未出棒');
+          } else {
+            recordBall();
+          }
+        }
+      }
+
+      // 3. 擊球飛行、落地彈跳、外野長打與 9 人接球判定
+      if (state.ballState === 'hit' && state.hitData && ballMesh) {
+        const h = state.hitData;
+        h.elapsed += dt;
+
+        // 顯示空中飛球／平飛球草皮落點提示光圈
+        if (landingMarkerMesh) {
+          const showMarker = !h.isHomeRun && !h.bounced && !h.fielded && (h.subType === 'flyball' || h.subType === 'linedrive');
+          landingMarkerMesh.visible = showMarker;
+          if (showMarker) {
+            landingMarkerMesh.position.set(h.landingX, 0.05, h.landingZ);
+            const pulse = 1 + Math.sin(now * 0.012) * 0.14;
+            landingMarkerMesh.scale.set(pulse, pulse, 1);
+          }
+        }
+
+        if (!h.fielded) {
+          h.prevX = ballMesh.position.x;
+          h.prevY = ballMesh.position.y;
+          h.prevZ = ballMesh.position.z;
+
+          h.vy -= 14.5 * dt;
+          ballMesh.position.x += h.vx * dt;
+          ballMesh.position.y += h.vy * dt;
+          ballMesh.position.z += h.vz * dt;
+
+          const radialDist = Math.hypot(ballMesh.position.x, ballMesh.position.z);
+          if (radialDist > h.maxDistance) {
+            h.maxDistance = radialDist;
+          }
+
+          // 3-1. 優先檢查「落地前空中接殺」（垂直掃掠避免高速球穿過手套）
+          if (!h.isHomeRun && !h.bounced && state.activeFielderIdx >= 0 && fielders[state.activeFielderIdx]) {
+            const chaser = fielders[state.activeFielderIdx];
+            const airMinY = Math.min(h.prevY, ballMesh.position.y);
+            const airMaxY = Math.max(h.prevY, ballMesh.position.y);
+            const inCatchHeight = airMinY <= 2.45 && airMaxY >= 0.12;
+            const airDist = pointToSegmentDist2D(
+              chaser.group.position.x,
+              chaser.group.position.z,
+              h.prevX,
+              h.prevZ,
+              ballMesh.position.x,
+              ballMesh.position.z
+            );
+            const isFly = h.subType === 'flyball';
+            const airCatchRadius = isFly
+              ? (isPlayerBattingNow() ? 1.95 : 2.25)
+              : (isPlayerBattingNow() ? 1.25 : 1.45);
+            const minAirTime = isFly ? 0.48 : 0.42;
+
+            if (inCatchHeight && airDist < airCatchRadius && h.elapsed > minAirTime && (isFly || (h.subType === 'linedrive' && airMaxY >= 0.45))) {
+              recordOut(
+                isFly ? `🧤 ${chaser.label}美技接殺！` : `⚡ ${chaser.label}平飛球接殺！`,
+                `${chaser.name} 在球落地前穩穩收進手套`
+              );
+            }
+          }
+
+          if (state.hitData && !h.fielded) {
+            // 3-2. 全壘打越牆 vs 非全壘打撞牆反彈長打
+            if (h.isHomeRun && radialDist >= 98) {
+              state.ballState = 'idle';
+              state.hitData = null;
+              state.batterRunnerActive = false;
+              if (batterRunnerMesh) batterRunnerMesh.visible = false;
+              if (landingMarkerMesh) landingMarkerMesh.visible = false;
+              advanceRunnersOnHit(4, '🔥 全壘打！', `飛行距離 ${Math.round(radialDist + 10)}m`);
+            } else {
+              if (!h.isHomeRun && radialDist >= 98.5) {
+                const nx = ballMesh.position.x / radialDist;
+                const nz = ballMesh.position.z / radialDist;
+                ballMesh.position.x = nx * 97.5;
+                ballMesh.position.z = nz * 97.5;
+                h.vx = -nx * Math.max(4, Math.abs(h.vx) * 0.35);
+                h.vz = -nz * Math.max(4, Math.abs(h.vz) * 0.35);
+                h.subType = 'grounder';
+                h.bounced = true;
+                h.hitWall = true;
+                h.outfieldAssigned = true;
+                h.outfieldReached = true;
+                h.maxDistance = Math.max(h.maxDistance, 98.5);
+                state.batterRunnerTargetBase = 3;
+                assignNearestFielder(ballMesh.position.x, ballMesh.position.z, 'outfield', true);
+                if (state.phase === 'fielding') {
+                  updateFieldingButtonsState(true, 3, false);
+                }
+              }
+
+              // 3-3. 落地彈跳與草皮滾動阻力
+              if (ballMesh.position.y <= 0.14) {
+                ballMesh.position.y = 0.14;
+                h.bounced = true;
+                if (h.subType === 'flyball') h.subType = 'grounder';
+                if (h.vy < -1.2) {
+                  h.vy = Math.abs(h.vy) * 0.45;
+                  h.vx *= 0.90;
+                  h.vz *= 0.90;
+                } else {
+                  h.vy = 0;
+                  const rollDrag = Math.pow(0.66, dt);
+                  h.vx *= rollDrag;
+                  h.vz *= rollDrag;
+                }
+              }
+
+              // 3-4. 內野交接外野手，且僅於落地／穿出後才鎖定一壘安全
+              const inOutfieldNow = ballMesh.position.z < -42.5 || radialDist > 45;
+              if (!h.isHomeRun && inOutfieldNow) {
+                if (!h.outfieldAssigned) {
+                  h.outfieldAssigned = true;
+                  const projX = !h.bounced ? h.landingX : ballMesh.position.x + h.vx * 0.45;
+                  const projZ = !h.bounced ? h.landingZ : ballMesh.position.z + h.vz * 0.45;
+                  assignNearestFielder(projX, projZ, 'outfield', false);
+                } else if (h.bounced) {
+                  const projX = ballMesh.position.x + h.vx * 0.35;
+                  const projZ = ballMesh.position.z + h.vz * 0.35;
+                  assignNearestFielder(projX, projZ, 'outfield', true);
+                }
+
+                if (!h.outfieldReached && (h.bounced || ballMesh.position.y <= 0.65)) {
+                  h.outfieldReached = true;
+                  if (state.phase === 'fielding') {
+                    updateFieldingButtonsState(true, state.batterRunnerTargetBase, false);
+                  }
+                }
+              } else if (!h.isHomeRun && h.outfieldAssigned && h.bounced && !h.outfieldReached) {
+                h.outfieldReached = true;
+                if (state.phase === 'fielding') {
+                  updateFieldingButtonsState(true, state.batterRunnerTargetBase, false);
+                }
+              }
+
+              // 3-5. 隨擊球距離升級長打目標壘包（62m+ 二壘、84m+/撞牆 三壘）
+              if (!h.isHomeRun && h.outfieldReached) {
+                const desiredTarget = (h.hitWall || h.maxDistance >= 84) ? 3 : (h.maxDistance >= 62 ? 2 : 1);
+                if (desiredTarget > state.batterRunnerTargetBase) {
+                  state.batterRunnerTargetBase = desiredTarget;
+                  if (state.phase === 'fielding') {
+                    updateFieldingButtonsState(true, desiredTarget, false);
+                  }
+                }
+              }
+
+              // 3-6. 7.5 秒防呆超時避免永久卡死
+              if (h.elapsed > 7.5) {
+                h.fielded = true;
+                const fallbackTarget = h.outfieldReached ? (h.maxDistance >= 84 ? '3B' : '2B') : '1B';
+                executeFielderThrow(fallbackTarget);
+              }
+            }
+          }
+
+          if (ballShadowMesh && state.hitData) {
+            ballShadowMesh.position.set(ballMesh.position.x, 0.03, ballMesh.position.z);
+          }
+
+          if (state.cameraPreset === 'fielding' && state.hitData) {
+            camTargetLook.set(ballMesh.position.x * 0.55, 0.8, Math.max(-85, ballMesh.position.z));
+          }
+
+          // 3-7. 滾地球／外野落地球撿球判定（使用線段掃掠防止快球穿透）
+          if (state.hitData && !h.fielded && state.activeFielderIdx >= 0 && fielders[state.activeFielderIdx]) {
+            const chaser = fielders[state.activeFielderIdx];
+            const groundDist = pointToSegmentDist2D(
+              chaser.group.position.x,
+              chaser.group.position.z,
+              h.prevX,
+              h.prevZ,
+              ballMesh.position.x,
+              ballMesh.position.z
+            );
+            const pickupRadius = chaser.isInfield ? 1.65 : 2.15;
+
+            if ((h.bounced || h.subType === 'grounder') && groundDist < pickupRadius && ballMesh.position.y <= 1.45 && h.elapsed > 0.30) {
+              h.fielded = true;
+              h.fieldedAt = h.elapsed;
+              ballMesh.position.set(chaser.group.position.x, 1.15, chaser.group.position.z);
+              playSfx('mitt');
+
+              if (state.phase === 'fielding') {
+                if (state.queuedThrowBase) {
+                  executeFielderThrow(state.queuedThrowBase);
+                } else {
+                  state.fieldingCountdown = Math.max(state.fieldingCountdown, 2.2);
+                }
+              }
+            }
+          }
+        } else if (state.phase !== 'fielding') {
+          // AI 防守接球換手後傳球
+          const diff = DIFFICULTY_PRESETS[state.difficulty] || DIFFICULTY_PRESETS.normal;
+          if (h.elapsed - h.fieldedAt >= diff.transferDelay) {
+            let aiTarget = '1B';
+            if (h.outfieldReached) {
+              if (h.hitWall || h.maxDistance >= 84 || state.bases[1]) aiTarget = '3B';
+              else aiTarget = '2B';
+            }
+            executeFielderThrow(aiTarget);
+          }
+        }
+      }
+
+      // 4. 玩家手動守備倒數條更新與逾時自動補位傳球
+      if (state.phase === 'fielding' && state.ballState === 'hit' && state.hitData) {
+        state.fieldingCountdown = Math.max(0, state.fieldingCountdown - dt);
+        const bar = document.getElementById('fielding-timer-bar');
+        if (bar) {
+          bar.style.width = `${(state.fieldingCountdown / state.fieldingMaxTime) * 100}%`;
+        }
+        if (state.fieldingCountdown <= 0) {
+          const h = state.hitData;
+          if (h.fielded) {
+            const autoTarget = state.queuedThrowBase || (h.outfieldReached ? (h.maxDistance >= 84 ? '3B' : '2B') : '1B');
+            executeFielderThrow(autoTarget);
+          } else {
+            // 尚未撿球時先等待撿球完成，若已預約傳球則留給撿球瞬間觸發
+            state.fieldingCountdown = 0.6;
+          }
+        }
+      }
+
+      // 5. 3D 傳球飛行軌跡更新
+      if (state.ballState === 'throw' && state.throwData && ballMesh) {
+        const td = state.throwData;
+        td.elapsed += dt;
+        const t = Math.min(1, td.elapsed / td.duration);
+        const arcY = Math.sin(t * Math.PI) * Math.min(4.8, Math.hypot(td.endX - td.startX, td.endZ - td.startZ) * 0.08);
+        ballMesh.position.set(
+          td.startX + (td.endX - td.startX) * t,
+          td.startY + (td.endY - td.startY) * t + arcY,
+          td.startZ + (td.endZ - td.startZ) * t
+        );
+        if (ballShadowMesh) {
+          ballShadowMesh.position.set(ballMesh.position.x, 0.03, ballMesh.position.z);
+        }
+        if (t >= 1) {
+          resolveThrowArrival(td);
+        }
+      }
+
+      // 6. 打者跑壘員沿壘線繞壘動畫（0→1=本壘到一壘，1→2=一到二壘，2→3=二到三壘）
+      if (state.batterRunnerActive && batterRunnerMesh) {
+        const runSpeed = state.runAggression === 'aggressive' ? 0.44 : 0.39;
+        state.batterRunnerProgress = Math.min(state.batterRunnerTargetBase, state.batterRunnerProgress + runSpeed * dt);
+        const prog = state.batterRunnerProgress;
+        let fromB = BASE_COORDS.HB;
+        let toB = BASE_COORDS['1B'];
+        let segT = prog;
+        if (prog > 2) {
+          fromB = BASE_COORDS['2B'];
+          toB = BASE_COORDS['3B'];
+          segT = prog - 2;
+        } else if (prog > 1) {
+          fromB = BASE_COORDS['1B'];
+          toB = BASE_COORDS['2B'];
+          segT = prog - 1;
+        }
+        batterRunnerMesh.position.set(
+          fromB.x + (toB.x - fromB.x) * segT,
+          0.02,
+          fromB.z + (toB.z - fromB.z) * segT
+        );
+        batterRunnerMesh.lookAt(toB.x, 0.02, toB.z);
+      }
+
+      // 7. 9 人守備野手動態移動（追球 / 內野補位 / 外野協防 / 歸位）
+      const isBallInPlay = state.ballState === 'hit' && state.hitData && !state.hitData.isHomeRun;
+      const diff = DIFFICULTY_PRESETS[state.difficulty] || DIFFICULTY_PRESETS.normal;
+      const aiDefending = isPlayerBattingNow();
+      const reactionGate = aiDefending ? diff.reactionDelay : 0.14;
+      const fielderReacted = isBallInPlay && state.hitData.elapsed >= reactionGate;
+      const chaserObj = state.activeFielderIdx >= 0 && fielders[state.activeFielderIdx]
+        ? fielders[state.activeFielderIdx]
+        : null;
+      const chaserCode = chaserObj ? chaserObj.code : '';
+
+      fielders.forEach((f, idx) => {
+        let dest;
+        let moveSpeed = state.ballState === 'idle' ? f.speed * 1.9 : f.speed * 0.72;
+
+        if (fielderReacted && idx === state.activeFielderIdx) {
+          moveSpeed = f.speed * (aiDefending ? diff.fielderSpeedMult : 1.12);
+          if (f.isInfield) {
+            dest = getInfieldInterceptDest(f, ballMesh.position, state.hitData);
+          } else {
+            dest = getOutfieldInterceptDest(f, ballMesh.position, state.hitData);
+          }
+        } else if ((fielderReacted || state.ballState === 'throw') && f.isInfield) {
+          moveSpeed = f.speed * 0.85;
+          dest = getDynamicInfieldCoverDest(f, ballMesh.position, chaserCode);
+        } else if (fielderReacted && !f.isInfield && chaserObj && !chaserObj.isInfield) {
+          moveSpeed = f.speed * 0.78;
+          dest = getOutfieldBackupDest(f, chaserObj, ballMesh.position, state.hitData);
+        } else {
+          dest = getShiftPosition(f);
+        }
+
+        const dx = dest.x - f.group.position.x;
+        const dz = dest.z - f.group.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 0.15) {
+          const step = Math.min(dist, moveSpeed * dt);
+          f.group.position.x += (dx / dist) * step;
+          f.group.position.z += (dz / dist) * step;
+          smoothTurnPlayer(f.group, dest.x, dest.z, dt);
+        } else {
+          smoothTurnPlayer(f.group, 0, 0, dt);
+        }
+      });
+
+      // 8. 揮棒橫掃與投手擺臂動畫
+      if (batPivot) {
+        if (state.swingAnimTimer > 0) {
+          state.swingAnimTimer = Math.max(0, state.swingAnimTimer - dt);
+          const p = 1 - state.swingAnimTimer / 0.32;
+          batPivot.rotation.y = -0.6 + Math.sin(p * Math.PI) * 2.55;
+          batPivot.rotation.x = Math.sin(p * Math.PI) * 0.95;
+        } else {
+          batPivot.rotation.y += (0 - batPivot.rotation.y) * Math.min(1, dt * 10);
+          batPivot.rotation.x += (0 - batPivot.rotation.x) * Math.min(1, dt * 10);
+        }
+      }
+
+      if (pitcherArmPivot) {
+        if (state.pitchAnimTimer > 0) {
+          state.pitchAnimTimer = Math.max(0, state.pitchAnimTimer - dt);
+          const p = 1 - state.pitchAnimTimer / 0.45;
+          pitcherArmPivot.rotation.x = -Math.sin(p * Math.PI) * 2.4;
+        } else {
+          pitcherArmPivot.rotation.x += (0 - pitcherArmPivot.rotation.x) * Math.min(1, dt * 8);
+        }
+      }
+
+      // 閒置時球停在投手手套處
+      if (state.ballState === 'idle' && ballMesh) {
+        ballMesh.position.set(0.22, 1.62, -17.9);
+        if (ballShadowMesh) ballShadowMesh.position.set(0.22, 0.03, -17.9);
+      }
+
+      // 9. 攝影機平滑過渡與視線更新
+      if (camera && renderer && scene) {
+        camera.position.lerp(camTargetPos, Math.min(1, dt * 5.2));
+        currentLook.lerp(camTargetLook, Math.min(1, dt * 6.0));
+        camera.lookAt(currentLook);
+        renderer.render(scene, camera);
+      }
+    }
+
+    // =========================================================
+    // 11. 啟動初始化
+    // =========================================================
+    window.onload = function () {
+      try {
+        initThreeScene();
+        renderPitchTypeButtons();
+        updateScoreboardUI();
+        updateTrainingUI();
+        setupInputHandlers();
+        setPhase('batting');
+
+        const loader = document.getElementById('loading-overlay');
+        if (loader) {
+          loader.style.opacity = '0';
+          setTimeout(() => { loader.style.display = 'none'; }, 320);
+        }
+
+        lastFrameTime = performance.now();
+        requestAnimationFrame(animate);
+      } catch (err) {
+        console.error('遊戲初始化錯誤:', err);
+        const loader = document.getElementById('loading-overlay');
+        if (loader) {
+          loader.innerHTML = `<div class="text-center p-6"><p class="text-rose-400 font-bold text-lg">3D 引擎載入失敗</p><p class="text-xs text-slate-300 mt-2">${err.message}</p></div>`;
+        }
+      }
+    };
+  </script>
 </body>
 </html>
