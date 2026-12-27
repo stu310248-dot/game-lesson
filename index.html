@@ -356,11 +356,11 @@
       <div class="mt-5 text-left">
         <p class="text-xs font-bold text-slate-400 mb-2">選擇你的球隊</p>
         <div class="grid grid-cols-2 gap-2.5">
-          <button id="side-btn-away" onclick="selectPlayerSide('away')" class="p-3 rounded-2xl border-2 border-rose-400 bg-rose-500/20 text-left transition">
+          <button id="side-btn-away" onclick="selectPlayerSide('away')" class="p-3 rounded-2xl border-2 border-rose-400 bg-rose-500/20 text-left transition cursor-pointer">
             <div class="text-sm font-black text-white">🦅 赤隼隊（客場）</div>
             <div class="text-[11px] text-rose-200 mt-0.5">一局上先攻打擊</div>
           </button>
-          <button id="side-btn-home" onclick="selectPlayerSide('home')" class="p-3 rounded-2xl border border-slate-600 bg-slate-800/60 text-left transition hover:border-sky-400">
+          <button id="side-btn-home" onclick="selectPlayerSide('home')" class="p-3 rounded-2xl border border-slate-600 bg-slate-800/60 text-left transition hover:border-sky-400 cursor-pointer">
             <div class="text-sm font-black text-white">🔥 藍焰隊（主場）</div>
             <div class="text-[11px] text-sky-200 mt-0.5">一局上先守投球</div>
           </button>
@@ -371,13 +371,13 @@
       <div class="mt-4 text-left">
         <p class="text-xs font-bold text-slate-400 mb-2">打擊與守備難度</p>
         <div class="grid grid-cols-3 gap-2">
-          <button id="start-diff-easy" onclick="setDifficulty('easy')" class="py-2 px-2 rounded-xl border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition">
+          <button id="start-diff-easy" onclick="setDifficulty('easy')" class="py-2 px-2 rounded-xl border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition cursor-pointer">
             🌟 輕鬆爽打
           </button>
-          <button id="start-diff-normal" onclick="setDifficulty('normal')" class="py-2 px-2 rounded-xl border-2 border-amber-400 bg-amber-500/20 text-xs font-bold text-amber-200 transition">
+          <button id="start-diff-normal" onclick="setDifficulty('normal')" class="py-2 px-2 rounded-xl border-2 border-amber-400 bg-amber-500/20 text-xs font-bold text-amber-200 transition cursor-pointer">
             ⚖️ 平衡標準
           </button>
-          <button id="start-diff-pro" onclick="setDifficulty('pro')" class="py-2 px-2 rounded-xl border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition">
+          <button id="start-diff-pro" onclick="setDifficulty('pro')" class="py-2 px-2 rounded-xl border border-slate-600 bg-slate-800/70 text-xs font-bold text-slate-200 transition cursor-pointer">
             🔥 職棒挑戰
           </button>
         </div>
@@ -517,7 +517,7 @@
 
   <!-- 左下角：依攻守動態切換的輔助控制面板 -->
   <div class="fixed bottom-3 left-3 z-20 max-w-[54vw] sm:max-w-xs">
-    <!-- 打擊模式：跑壘策略 + 球速提示 -->
+    <!-- 打擊模式：跑壘策略 + 球速提示 + AI關閉時手動發球 -->
     <div id="bl-batting" class="hud-glass rounded-2xl p-2.5 flex flex-col gap-1.5">
       <div class="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-300">
         <span>跑壘策略</span>
@@ -531,6 +531,10 @@
           2 積極
         </button>
       </div>
+      <!-- 當使用者關閉 AI 自動投球時顯示手動發球按鈕，避免卡住 -->
+      <button id="btn-manual-ai-pitch" onclick="startPitch(false)" class="hidden w-full py-1.5 rounded-xl text-xs font-extrabold bg-emerald-600/85 hover:bg-emerald-500 text-white border border-emerald-400/50 cursor-pointer transition">
+        ⚾ 手動讓投手發球
+      </button>
       <div class="text-[10px] text-slate-400">滑鼠移動瞄準 · 右鍵/左鍵/空白鍵揮棒</div>
     </div>
 
@@ -797,9 +801,9 @@
     };
 
     const TEMPO_MULTIPLIERS = {
-      slow: 1.32,   // 較慢好判讀
-      normal: 1.08, // 舒適標準
-      fast: 0.84    // 職棒高速
+      slow: 1.32,
+      normal: 1.08,
+      fast: 0.84
     };
 
     const BASE_COORDS = {
@@ -823,6 +827,7 @@
       started: false,
       gameOver: false,
       transitioningHalfInning: false,
+      derbyMode: false,
       playerSide: 'away', // 'away' = 赤隼先攻, 'home' = 藍焰先守
       difficulty: 'normal',
       pitchTempo: 'normal',
@@ -881,7 +886,7 @@
       batterRunnerProgress: 0,
       batterRunnerTargetBase: 1,
 
-      // 右鍵與防連點時間戳
+      // 防連點時間戳
       lastActionTriggerMs: 0,
       calloutTimer: null
     };
@@ -994,6 +999,25 @@
     const camTargetLook = new THREE.Vector3(0, 1.15, -18.0);
     const currentLook = new THREE.Vector3(0, 1.15, -18.0);
 
+    // 繪製圓角矩形（兼容不支援 ctx.roundRect 的舊版瀏覽器）
+    function drawRoundedRectPath(ctx, x, y, w, h, r) {
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(x, y, w, h, r);
+      } else {
+        const radius = Math.min(r, w / 2, h / 2);
+        ctx.moveTo(x + radius, y);
+        ctx.lineTo(x + w - radius, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+        ctx.lineTo(x + w, y + h - radius);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+        ctx.lineTo(x + radius, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+        ctx.lineTo(x, y + radius);
+        ctx.quadraticCurveTo(x, y, x + radius, y);
+        ctx.closePath();
+      }
+    }
+
     // 簡易頭頂位置徽章 Sprite 產生器
     function createBadgeSprite(text) {
       const canvas = document.createElement('canvas');
@@ -1004,7 +1028,7 @@
       ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.roundRect(10, 10, 108, 44, 14);
+      drawRoundedRectPath(ctx, 10, 10, 108, 44, 14);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#f8fafc';
@@ -1179,7 +1203,7 @@
       homeDirt.receiveShadow = true;
       scene.add(homeDirt);
 
-      // 3. 內野中央菱形草皮（正確定位於本壘 0 到二壘 -38.8 之間）
+      // 3. 內野中央菱形草皮
       const infieldGrassShape = new THREE.Shape();
       infieldGrassShape.moveTo(0, 3.8);
       infieldGrassShape.lineTo(15.6, 19.4);
@@ -1191,7 +1215,6 @@
         new THREE.ShapeGeometry(infieldGrassShape),
         new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.9 })
       );
-      // Shape 的 +Y 經 rotation.x = -PI/2 會對應到世界座標 -Z（完美覆蓋內野中央）
       infieldGrass.rotation.x = -Math.PI / 2;
       infieldGrass.position.set(0, 0.018, 0);
       infieldGrass.receiveShadow = true;
@@ -1245,7 +1268,6 @@
       // 7. 外野弧形全壘打牆與對齊的黃色頂欄
       const wallRadius = 99;
       const wallHeight = 3.8;
-      // Three.js Cylinder theta=0 在 +Z，因此將外野弧放在 PI*0.72 ~ PI*1.28（正好包覆 -Z 外野扇形）
       const wallStart = Math.PI * 0.72;
       const wallSweep = Math.PI * 0.56;
 
@@ -1256,7 +1278,6 @@
       outfieldWall.position.set(0, wallHeight / 2, 0);
       scene.add(outfieldWall);
 
-      // 黃色全壘打牆頂欄（逐段沿相同弧線建立，徹底避免旋轉偏移）
       const railPoints = [];
       const railSegs = 40;
       for (let i = 0; i <= railSegs; i++) {
@@ -1385,7 +1406,6 @@
         fm.group.lookAt(0, 0.02, 0);
         fm.group.userData.materials = { jerseyMat: fm.jerseyMat, capMat: fm.capMat };
 
-        // 腳底狀態光圈
         const ringMesh = new THREE.Mesh(
           new THREE.RingGeometry(0.68, 0.92, 24),
           new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.35 })
@@ -1446,7 +1466,6 @@
       return new THREE.Vector3(x, 0.02, z);
     }
 
-    // 計算點 (px, pz) 到線段 (ax, az)-(bx, bz) 的最短 2D 距離（防止高速球穿透野手）
     function pointToSegmentDist2D(px, pz, ax, az, bx, bz) {
       const abx = bx - ax;
       const abz = bz - az;
@@ -1456,7 +1475,6 @@
       return Math.hypot(px - (ax + abx * t), pz - (az + abz * t));
     }
 
-    // 將座標限制在球場全壘打牆內側，避免外野手穿牆或被卡死
     function clampToOutfieldStadium(x, z, maxRadius = 96.5, maxZ = -18.0) {
       let cx = Math.max(-78, Math.min(78, x));
       let cz = Math.min(maxZ, z);
@@ -1467,6 +1485,47 @@
         cz *= scale;
       }
       return new THREE.Vector3(cx, 0.02, cz);
+    }
+
+    function resetFielderHighlights() {
+      state.activeFielderIdx = -1;
+      fielders.forEach((f) => {
+        if (!f.ringMesh) return;
+        f.ringMesh.material.color.setHex(0x38bdf8);
+        f.ringMesh.material.opacity = 0.35;
+      });
+    }
+
+    // 統一清理進行中的球路、擊球、傳球與視覺輔助元素
+    function clearActivePlayState(resetFielderPositions = false) {
+      state.ballState = 'idle';
+      state.pitchData = null;
+      state.hitData = null;
+      state.throwData = null;
+      state.queuedThrowBase = null;
+      state.aiWindupTimer = 0;
+      state.batterRunnerActive = false;
+      state.batterRunnerProgress = 0;
+      state.batterRunnerTargetBase = 1;
+
+      if (batterRunnerMesh) batterRunnerMesh.visible = false;
+      if (landingMarkerMesh) landingMarkerMesh.visible = false;
+
+      const landingRing = document.getElementById('pitch-landing-ring');
+      if (landingRing) landingRing.style.opacity = '0';
+      const windupPill = document.getElementById('ai-windup-pill');
+      if (windupPill) windupPill.classList.remove('show');
+
+      clearQueuedThrowHighlight();
+      resetFielderHighlights();
+
+      if (resetFielderPositions) {
+        fielders.forEach((f) => {
+          const homePos = getShiftPosition(f);
+          f.group.position.copy(homePos);
+          f.group.lookAt(0, 0.02, 0);
+        });
+      }
     }
 
     function assignNearestFielder(targetX, targetZ, forceZone = null, useHysteresis = false) {
@@ -1491,7 +1550,6 @@
 
       if (bestIdx === -1) bestIdx = isOutfieldZone ? 5 : 1;
 
-      // 動態交接時加入滯後容差，避免兩名外野手在交界處來回抽搐切換
       if (useHysteresis && state.activeFielderIdx >= 0 && fielders[state.activeFielderIdx]) {
         const curr = fielders[state.activeFielderIdx];
         if (curr.isInfield === !isOutfieldZone) {
@@ -1518,7 +1576,6 @@
       return bestIdx;
     }
 
-    // 內野手斜向攔截路線：沿速度向量預判，嚴格限制於內野紅土內
     function getInfieldInterceptDest(f, ballPos, h) {
       if (!h.bounced && h.subType === 'flyball') {
         const clampedX = Math.max(-28, Math.min(28, h.landingX));
@@ -1540,7 +1597,6 @@
       return new THREE.Vector3(clampedX, 0.02, clampedZ);
     }
 
-    // 外野手預判落點與斜向截球路線（修正 z=-40 卡牆與先往本壘衝再折返）
     function getOutfieldInterceptDest(f, ballPos, h) {
       if (!h.bounced && (h.subType === 'flyball' || h.subType === 'linedrive')) {
         return clampToOutfieldStadium(h.landingX, h.landingZ, 96.5, -20.0);
@@ -1558,7 +1614,6 @@
       return clampToOutfieldStadium(tx, tz, 96.5, -18.0);
     }
 
-    // 非主追球外野手的協防補位點
     function getOutfieldBackupDest(f, chaser, ballPos, h) {
       const basePos = getShiftPosition(f);
       if (!chaser || chaser.isInfield) return basePos;
@@ -1571,7 +1626,6 @@
       return clampToOutfieldStadium(bx, bz, 95.5, -36.0);
     }
 
-    // 內野手動態補位分工：避免 2B 與 SS 在二壘重疊，並於 3B 離壘時由 SS 補防三壘
     function getDynamicInfieldCoverDest(f, ballPos, chaserCode) {
       const ballOnRight = ballPos.x >= 0;
       if (f.code === '1B') {
@@ -1584,7 +1638,6 @@
         if (chaserCode === 'SS') {
           return new THREE.Vector3(BASE_COORDS['2B'].x, 0.02, BASE_COORDS['2B'].z);
         }
-        // 球打向右半邊時 2B 擔任外野轉傳手，打向左半邊時 2B 補位二壘
         return ballOnRight
           ? new THREE.Vector3(12.5, 0.02, -31.5)
           : new THREE.Vector3(BASE_COORDS['2B'].x, 0.02, BASE_COORDS['2B'].z);
@@ -1596,7 +1649,6 @@
         if (chaserCode === '2B') {
           return new THREE.Vector3(BASE_COORDS['2B'].x, 0.02, BASE_COORDS['2B'].z);
         }
-        // 球打向右半邊時 SS 補位二壘，打向左半邊時 SS 擔任左外野轉傳手
         return ballOnRight
           ? new THREE.Vector3(BASE_COORDS['2B'].x, 0.02, BASE_COORDS['2B'].z)
           : new THREE.Vector3(-12.5, 0.02, -31.5);
@@ -1604,7 +1656,6 @@
       return getShiftPosition(f);
     }
 
-    // 平滑轉身避免角色抽搐 180 度翻轉
     function smoothTurnPlayer(group, targetX, targetZ, dt) {
       const dx = targetX - group.position.x;
       const dz = targetZ - group.position.z;
@@ -1617,8 +1668,59 @@
     }
 
     // =========================================================
-    // 5. 遊戲狀態、HUD 與鏡頭控制
+    // 5. 遊戲狀態、HUD 與鏡頭控制（含補齊右上角 3 大功能）
     // =========================================================
+    function toggleCameraMenu() {
+      const popup = document.getElementById('camera-popup');
+      if (!popup) return;
+      const isHidden = popup.classList.contains('hidden');
+      if (isHidden) {
+        popup.classList.remove('hidden');
+        popup.classList.add('flex');
+      } else {
+        popup.classList.add('hidden');
+        popup.classList.remove('flex');
+      }
+    }
+
+    function toggleAudio() {
+      state.audioEnabled = !state.audioEnabled;
+      const btn = document.getElementById('btn-sfx');
+      if (btn) btn.textContent = state.audioEnabled ? '🔊' : '🔇';
+      if (state.audioEnabled) {
+        ensureAudioCtx();
+        playSfx('mitt');
+        showCallout('🔊 音效已開啟', 'Web Audio 合成音效啟用中', 'text-sky-300', 1200);
+      } else {
+        showCallout('🔇 音效已靜音', '點擊右上角喇叭圖示可恢復', 'text-slate-300', 1200);
+      }
+    }
+
+    function toggleFullscreen() {
+      const btn = document.getElementById('btn-fullscreen');
+      try {
+        if (!document.fullscreenElement) {
+          const req = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen;
+          if (req) {
+            Promise.resolve(req.call(document.documentElement)).then(() => {
+              if (btn) btn.textContent = '🗗';
+            }).catch(() => {
+              showCallout('⚠️ 無法進入全螢幕', '目前預覽視窗可能限制全螢幕權限', 'text-amber-300', 1600);
+            });
+          }
+        } else {
+          const exit = document.exitFullscreen || document.webkitExitFullscreen;
+          if (exit) {
+            Promise.resolve(exit.call(document)).then(() => {
+              if (btn) btn.textContent = '⛶';
+            }).catch(() => {});
+          }
+        }
+      } catch (err) {
+        showCallout('⚠️ 全螢幕受限', '請使用視窗右上角放大功能', 'text-amber-300', 1600);
+      }
+    }
+
     function isPlayerBattingNow() {
       return (state.playerSide === 'away' && state.isTop) || (state.playerSide === 'home' && !state.isTop);
     }
@@ -1696,15 +1798,24 @@
         camTargetLook.set(0, 1.0, -24.0);
       }
 
-      // 打擊視角隱藏捕手避免擋住本壘視線
       if (catcherGroup) {
         catcherGroup.visible = preset !== 'batting';
       }
 
       if (closeMenu) {
         const popup = document.getElementById('camera-popup');
-        if (popup) popup.classList.add('hidden');
+        if (popup) {
+          popup.classList.add('hidden');
+          popup.classList.remove('flex');
+        }
       }
+    }
+
+    function updateManualAiPitchBtn() {
+      const btn = document.getElementById('btn-manual-ai-pitch');
+      if (!btn) return;
+      const show = state.phase === 'batting' && !state.aiEnabled && !state.autoGame;
+      btn.classList.toggle('hidden', !show);
     }
 
     function setPhase(newPhase) {
@@ -1735,7 +1846,7 @@
       const badge = document.getElementById('phase-badge');
       if (badge) {
         const names = { batting: '打擊', pitching: '投球', fielding: '守備', auto: '自動' };
-        badge.textContent = names[newPhase] || '打擊';
+        badge.textContent = state.derbyMode && newPhase === 'batting' ? '全壘打賽' : (names[newPhase] || '打擊');
       }
 
       if (newPhase === 'batting') setCameraPreset('batting');
@@ -1743,6 +1854,7 @@
       else if (newPhase === 'fielding') setCameraPreset('fielding');
       else if (newPhase === 'auto') setCameraPreset('stadium');
 
+      updateManualAiPitchBtn();
       updateReticleVisual();
     }
 
@@ -1752,7 +1864,7 @@
       const innEl = document.getElementById('inning-display');
       if (awayEl) awayEl.textContent = String(state.awayScore);
       if (homeEl) homeEl.textContent = String(state.homeScore);
-      if (innEl) innEl.textContent = `${state.inning}局${state.isTop ? '上' : '下'}`;
+      if (innEl) innEl.textContent = state.derbyMode ? '練習賽' : `${state.inning}局${state.isTop ? '上' : '下'}`;
 
       const awayBadge = document.getElementById('away-you-badge');
       const homeBadge = document.getElementById('home-you-badge');
@@ -1770,7 +1882,6 @@
         if (doEl) doEl.classList.toggle('out-on', state.outs >= i);
       }
 
-      // 迷你壘包與 3D 壘上跑壘員同步
       for (let i = 0; i < 3; i++) {
         const mb = document.getElementById(`mini-base-${i + 1}`);
         if (mb) mb.classList.toggle('occupied', Boolean(state.bases[i]));
@@ -1779,7 +1890,6 @@
         }
       }
 
-      // 投手體力與球速顯示
       const curP = state.pitchers[state.activePitcherIdx];
       const pNameEl = document.getElementById('hud-pitcher-name');
       const pVelEl = document.getElementById('hud-pitch-vel');
@@ -1819,7 +1929,6 @@
     function startPitch(isPlayerPitching) {
       if (state.ballState !== 'idle' || state.gameOver || state.transitioningHalfInning) return;
 
-      // 開球前確保全場野手回到守備位置
       fielders.forEach((f) => {
         const homePos = getShiftPosition(f);
         if (Math.hypot(f.group.position.x - homePos.x, f.group.position.z - homePos.z) > 0.6) {
@@ -1828,6 +1937,7 @@
         }
       });
       if (landingMarkerMesh) landingMarkerMesh.visible = false;
+      resetFielderHighlights();
 
       const p = state.pitchers[state.activePitcherIdx];
       const diff = DIFFICULTY_PRESETS[state.difficulty] || DIFFICULTY_PRESETS.normal;
@@ -1839,18 +1949,19 @@
 
       if (isPlayerPitching) {
         pitchType = PITCH_TYPES[state.selectedPitchIdx];
-        // 投球視角面向 +Z，水平方向需反轉才與畫面左右一致
         const ctrlSpread = Math.max(0.03, (100 - Math.min(99, p.ctrl + state.trainCtrlBonus * 4)) * 0.005);
         targetNormX = Math.max(-1.35, Math.min(1.35, -state.aimX + (Math.random() - 0.5) * ctrlSpread));
         targetNormY = Math.max(-1.35, Math.min(1.35, state.aimY + (Math.random() - 0.5) * ctrlSpread));
         p.stamina = Math.max(20, p.stamina - 2.2);
       } else {
-        // AI 智慧配球
-        pitchType = PITCH_TYPES[Math.floor(Math.random() * PITCH_TYPES.length)];
-        const throwStrike = Math.random() < diff.aiStrikeProb || state.balls >= 3;
+        pitchType = state.derbyMode
+          ? PITCH_TYPES[0]
+          : PITCH_TYPES[Math.floor(Math.random() * PITCH_TYPES.length)];
+        const throwStrike = state.derbyMode || Math.random() < diff.aiStrikeProb || state.balls >= 3;
         if (throwStrike) {
-          targetNormX = (Math.random() * 2 - 1) * 0.86;
-          targetNormY = (Math.random() * 2 - 1) * 0.86;
+          const spread = state.derbyMode ? 0.55 : 0.86;
+          targetNormX = (Math.random() * 2 - 1) * spread;
+          targetNormY = (Math.random() * 2 - 1) * spread;
         } else {
           const edgeX = (Math.random() < 0.5 ? -1 : 1) * (1.08 + Math.random() * 0.25);
           const edgeY = (Math.random() * 2 - 1) * 1.15;
@@ -1864,7 +1975,6 @@
         }
       }
 
-      // 將好球帶正規化座標轉為本壘 3D 進壘點
       const zoneHalfW = 0.46;
       const zoneHalfH = 0.48;
       const zoneCenterY = 1.02;
@@ -1874,7 +1984,6 @@
       const isStrikeZone = Math.abs(targetNormX) <= 1.0 && Math.abs(targetNormY) <= 1.0;
 
       const velKmh = Math.round(pitchType.vel + (isPlayerPitching ? p.velBonus + state.trainVelBonus : 0));
-      // 舒適的投球飛行時間（本壘 z=0，延伸至捕手手套 z=1.5）
       const basePlateTime = (1.16 + (154 - velKmh) * 0.008) * tempoMult;
       const totalDuration = basePlateTime * (19.1 / 17.6);
 
@@ -1918,7 +2027,6 @@
       if (state.gameOver || state.transitioningHalfInning) return;
       if (state.phase !== 'batting') return;
 
-      // 無論是否已經投球或球是不是壞球，按下揮棒一律給予立即揮棒動畫與按鈕閃爍回饋
       flashActionButton('btn-swing');
       state.swingAnimTimer = 0.32;
       playSfx('swing');
@@ -1927,22 +2035,19 @@
       const p = state.pitchData;
       if (p.swung) return;
 
-      // 只要球已經投出，任何出棒立即鎖定為已揮棒（修正早揮或追打壞球被吞掉的 Bug）
       p.swung = true;
 
       const ring = document.getElementById('pitch-landing-ring');
       if (ring) ring.style.opacity = '0';
 
-      const u = p.elapsed / p.plateTime; // u = 1.0 代表球正好通過本壘板
-      const timingError = u - 1.0;       // 負數=太早，正數=太慢
+      const u = p.elapsed / p.plateTime;
+      const timingError = u - 1.0;
       const diff = DIFFICULTY_PRESETS[state.difficulty] || DIFFICULTY_PRESETS.normal;
 
-      // 計算準心與進壘點的正規化距離
       const dx = state.aimX - p.targetNormX;
       const dy = state.aimY - p.targetNormY;
       const dist = Math.hypot(dx, dy);
 
-      // 判定是否揮空（太早 / 太慢 / 準心偏離）
       const tooEarly = timingError < -(diff.timingWindow + 0.04);
       const tooLate = timingError > (diff.timingWindow + 0.07);
       const missedSpot = dist > diff.contactRadius;
@@ -1959,12 +2064,10 @@
         return;
       }
 
-      // 計算擊球品質（0 ~ 1）
       const timingScore = Math.max(0, 1 - Math.abs(timingError) / (diff.timingWindow + 0.06));
       const spotScore = Math.max(0, 1 - dist / diff.contactRadius);
       const quality = Math.min(1, timingScore * 0.56 + spotScore * 0.44);
 
-      // 邊緣擦棒形成界外球
       if (quality < 0.25 && Math.random() < 0.65) {
         state.ballState = 'idle';
         state.pitchData = null;
@@ -1981,31 +2084,28 @@
     function launchBattedBall(quality, timingError, aimDy, contactX, contactY, powerMult = 1.0) {
       state.pitchData = null;
 
-      // 依揮棒早晚決定拉打（左外野）或推打（右外野）
       const pullBias = Math.max(-1, Math.min(1, -timingError * 4.5 + (Math.random() - 0.5) * 0.65));
-      const sprayAngle = pullBias * 0.68; // 約 ±39 度界內
+      const sprayAngle = pullBias * 0.68;
 
-      // 依準心高低與品質決定滾地、平飛、高飛或全壘打
       let subType = 'grounder';
-      let isHomeRun = false;
       let speed;
       let launchDeg;
 
-      if (quality > 0.80 && Math.random() < 0.44 * powerMult) {
+      // 修正：完美擊球時給予足夠越過 99m / 3.8m 高牆的初速（>= 46 m/s），不再預先寫死 isHomeRun
+      const hrChance = (state.derbyMode ? 0.65 : 0.44) * powerMult;
+      if (quality > 0.78 && Math.random() < hrChance) {
         subType = 'flyball';
-        isHomeRun = true;
-        speed = (41.5 + Math.random() * 5.5) * Math.min(1.18, powerMult);
-        launchDeg = 27 + Math.random() * 8;
+        speed = Math.max(46.5, (46.5 + Math.random() * 5.0) * Math.min(1.15, Math.max(1.0, powerMult)));
+        launchDeg = 28 + Math.random() * 7;
       } else if (quality > 0.58) {
-        // 強勁平飛球或深遠外野安打／高飛球
         if (Math.random() < 0.58) {
           subType = 'linedrive';
           speed = (31.5 + quality * 9.5) * powerMult;
           launchDeg = 11 + Math.random() * 8;
         } else {
           subType = 'flyball';
-          speed = (30.0 + quality * 8.5) * powerMult;
-          launchDeg = 28 + Math.random() * 14;
+          speed = (30.5 + quality * 8.5) * powerMult;
+          launchDeg = 27 + Math.random() * 13;
         }
       } else if (quality > 0.34) {
         if (Math.random() < 0.52) {
@@ -2018,7 +2118,6 @@
           launchDeg = 12 + Math.random() * 8;
         }
       } else {
-        // 軟弱滾地或內野小飛球
         if (Math.random() < 0.65) {
           subType = 'grounder';
           speed = 17.5 + Math.random() * 6.5;
@@ -2041,7 +2140,6 @@
         ballMesh.position.set(contactX || 0, startY, 0);
       }
 
-      // 預估第一落點並限制於牆內
       const flightTime = (vy + Math.sqrt(vy * vy + 2 * 14.5 * Math.max(0.1, startY - 0.14))) / 14.5;
       const rawLandingX = (contactX || 0) + vx * flightTime;
       const rawLandingZ = vz * flightTime;
@@ -2061,7 +2159,6 @@
         prevY: startY,
         prevZ: 0,
         subType,
-        isHomeRun,
         landingX,
         landingZ,
         maxDistance: 0,
@@ -2074,7 +2171,6 @@
         elapsed: 0
       };
 
-      // 啟動打者跑壘動畫（隨擊球距離動態升級目標壘包）
       state.batterRunnerActive = true;
       state.batterRunnerProgress = 0;
       state.batterRunnerTargetBase = 1;
@@ -2083,7 +2179,6 @@
         batterRunnerMesh.position.set(0, 0.02, 0);
       }
 
-      // 依真實落點指派內野手或外野手
       if (predictedOutfield) {
         assignNearestFielder(landingX, landingZ, 'outfield', false);
       } else {
@@ -2092,21 +2187,16 @@
         assignNearestFielder(targetX, targetZ, 'infield', false);
       }
 
-      if (isHomeRun) {
-        playSfx('homerun');
-        setCameraPreset('fielding');
-        showCallout('🔥 轟出大牆！全壘打！', '球直飛外野看台！', 'text-amber-300');
+      // 擊球瞬間播放清脆擊球音；全壘打於實際飛越外野牆時再宣告
+      playSfx('crack');
+      const playerIsDefending = !isPlayerBattingNow();
+      if (playerIsDefending && state.phase !== 'auto') {
+        state.fieldingCountdown = state.fieldingMaxTime;
+        updateFieldingButtonsState(false, 1, predictedOutfield);
+        clearQueuedThrowHighlight();
+        setPhase('fielding');
       } else {
-        playSfx('crack');
-        const playerIsDefending = !isPlayerBattingNow();
-        if (playerIsDefending && state.phase !== 'auto') {
-          state.fieldingCountdown = state.fieldingMaxTime;
-          updateFieldingButtonsState(false, 1, predictedOutfield);
-          clearQueuedThrowHighlight();
-          setPhase('fielding');
-        } else {
-          setCameraPreset('fielding');
-        }
+        setCameraPreset('fielding');
       }
     }
 
@@ -2119,7 +2209,6 @@
 
     function requestFielderThrow(targetBase) {
       if (state.ballState !== 'hit' || !state.hitData) return;
-      // 外野安打禁止對一壘執行假封殺
       if (targetBase === '1B' && state.hitData.outfieldReached) return;
 
       if (state.hitData.fielded) {
@@ -2167,6 +2256,7 @@
       playSfx('pitch');
     }
 
+    // 修正後的傳球結算：精準處理封殺、野手選擇、滾地推進與外野阻殺，絕不誤刪其他壘上跑者
     function resolveThrowArrival(td) {
       state.ballState = 'idle';
       state.hitData = null;
@@ -2174,55 +2264,127 @@
       state.batterRunnerActive = false;
       if (batterRunnerMesh) batterRunnerMesh.visible = false;
       if (landingMarkerMesh) landingMarkerMesh.visible = false;
+      resetFielderHighlights();
       playSfx('mitt');
 
-      // 依最遠擊球距離與撞牆狀態決定長打等級
       const hitBases = td.outfieldReached
         ? ((td.hitWall || td.maxDistance >= 84) ? 3 : (td.maxDistance >= 62 ? 2 : 1))
         : 1;
 
+      const willNotEndInning = state.outs < 2;
+
       if (!td.outfieldReached) {
-        // 內野滾地球：依打者跑向一壘進度判斷封殺或內野安打
+        // 內野滾地球結算
         if (td.targetBase === '1B') {
           if (state.batterRunnerProgress < 0.96) {
-            recordOut('🧤 傳一壘刺殺出局！', `${td.fielderName} 精準長傳封殺打者`);
+            let runs = 0;
+            if (willNotEndInning) {
+              const newBases = [false, false, false];
+              if (state.bases[2]) runs++;
+              if (state.bases[1]) newBases[2] = true;
+              if (state.bases[0]) newBases[1] = true;
+              state.bases = newBases;
+              addRuns(runs);
+            }
+            const sub = runs > 0
+              ? `${td.fielderName} 傳一壘刺殺，三壘跑者趁勢回本壘得 1 分！`
+              : `${td.fielderName} 精準長傳封殺打者`;
+            recordOut('🧤 傳一壘刺殺出局！', sub);
+            checkWalkOffOrEnd();
           } else {
             advanceRunnersOnHit(1, '⚡ 內野安打！', '打者靠腳程驚險搶上一壘');
           }
         } else if (td.targetBase === '2B' && state.bases[0]) {
-          state.bases[0] = false;
-          state.bases[0] = true; // 跑者二壘出局，打者野選上一壘
-          recordOut('🧤 傳二壘封殺！', '封殺前位跑者，打者野手選擇上一壘');
+          // 封殺一壘跑者於二壘；若未滿三出局，三壘得分、二壘上三壘、打者上一壘
+          let runs = 0;
+          if (willNotEndInning) {
+            const newBases = [true, false, false];
+            if (state.bases[2]) runs++;
+            if (state.bases[1]) newBases[2] = true;
+            state.bases = newBases;
+            addRuns(runs);
+          }
+          const sub = runs > 0
+            ? '封殺一壘跑者，打者野選上一壘（三壘趁勢得 1 分！）'
+            : '封殺前位跑者，打者野手選擇上一壘';
+          recordOut('🧤 傳二壘封殺！', sub);
+          checkWalkOffOrEnd();
         } else if (td.targetBase === '3B' && state.bases[1]) {
-          state.bases[1] = false;
-          state.bases[0] = true;
-          recordOut('🧤 傳三壘封殺！', '精彩抓下前位跑者');
+          // 封殺二壘跑者於三壘；若未滿三出局，三壘得分、一壘上二壘、打者上一壘
+          let runs = 0;
+          if (willNotEndInning) {
+            const newBases = [true, false, false];
+            if (state.bases[2]) runs++;
+            if (state.bases[0]) newBases[1] = true;
+            state.bases = newBases;
+            addRuns(runs);
+          }
+          const sub = runs > 0
+            ? '抓下二壘跑者，三壘趁勢得分、打者上一壘'
+            : '精彩抓下二壘前位跑者，打者上一壘';
+          recordOut('🧤 傳三壘封殺！', sub);
+          checkWalkOffOrEnd();
         } else if (td.targetBase === 'HB' && state.bases[2]) {
-          state.bases[2] = false;
-          state.bases[0] = true;
-          recordOut('🧤 本壘阻殺成功！', '守住關鍵失分！');
+          // 阻殺三壘跑者於本壘；二壘上三壘、一壘上二壘、打者上一壘
+          if (willNotEndInning) {
+            const newBases = [true, false, false];
+            if (state.bases[1]) newBases[2] = true;
+            if (state.bases[0]) newBases[1] = true;
+            state.bases = newBases;
+          }
+          recordOut('🧤 本壘阻殺成功！', '守住關鍵失分，打者上一壘！');
         } else {
           advanceRunnersOnHit(1, '⚾ 內野安打！', '未能即時封殺打者');
         }
       } else {
-        // 外野落地安打：打者至少上一壘；深遠球形成二壘／三壘安打，傳往進壘點有機會阻殺推進
-        const aggressiveBonus = state.runAggression === 'aggressive' ? 0.14 : 0;
+        // 外野落地安打：積極跑壘推進更快，但被阻殺風險略微提高（修正原本反向減去的 Bug）
+        const aggressiveRisk = state.runAggression === 'aggressive' ? 0.14 : 0;
         const canTagOut = (td.targetBase === 'HB' && state.bases[2]) ||
           (td.targetBase === '3B' && (state.bases[1] || hitBases >= 3)) ||
           (td.targetBase === '2B' && hitBases >= 2);
 
-        if (canTagOut && Math.random() < (0.34 - aggressiveBonus)) {
-          // 阻殺試圖多推進的跑者，但若不是阻殺打者本身，打者仍保留安打上壘
+        if (canTagOut && Math.random() < (0.30 + aggressiveRisk)) {
           if (td.targetBase === 'HB' && state.bases[2]) {
-            state.bases[2] = false;
-            if (!state.bases[0]) state.bases[0] = true;
-            recordOut('🔥 外野雷射肩本壘阻殺！', `${td.fielderName} 長傳本壘觸殺跑者！`);
+            // 三壘跑者本壘遭阻殺，其餘跑者與打者安全推進
+            if (willNotEndInning) {
+              const newBases = [false, false, false];
+              if (state.bases[1]) newBases[2] = true;
+              if (state.bases[0]) newBases[1] = true;
+              newBases[0] = true;
+              state.bases = newBases;
+            }
+            recordOut('🔥 外野雷射肩本壘阻殺！', `${td.fielderName} 長傳本壘觸殺三壘跑者！`);
           } else if (td.targetBase === '3B' && hitBases < 3 && state.bases[1]) {
-            state.bases[1] = false;
-            state.bases[0] = true;
+            // 二壘跑者搶三壘遭阻殺，三壘得分、一壘上二壘、打者上一壘
+            let runs = 0;
+            if (willNotEndInning) {
+              const newBases = [true, false, false];
+              if (state.bases[2]) runs++;
+              if (state.bases[0]) newBases[1] = true;
+              state.bases = newBases;
+              addRuns(runs);
+            }
             recordOut('🔥 外野長傳三壘阻殺！', `${td.fielderName} 精準抓下推進跑者`);
+            checkWalkOffOrEnd();
           } else {
-            recordOut(`🔥 外野長傳${td.targetBase === '3B' ? '三壘' : '二壘'}觸殺！`, '跑者貪進壘包遭阻殺出局');
+            // 打者本人衝二壘或三壘遭觸殺，前位壘上跑者仍正常推進
+            let runs = 0;
+            if (willNotEndInning) {
+              const newBases = [false, false, false];
+              for (let i = 2; i >= 0; i--) {
+                if (!state.bases[i]) continue;
+                const dest = i + hitBases;
+                if (dest >= 3) runs++;
+                else newBases[dest] = true;
+              }
+              state.bases = newBases;
+              addRuns(runs);
+            }
+            recordOut(
+              `🔥 外野長傳${td.targetBase === '3B' ? '三壘' : '二壘'}觸殺！`,
+              runs > 0 ? `跑者貪進壘包出局（前位跑者已進帳 ${runs} 分）` : '跑者貪進壘包遭阻殺出局'
+            );
+            checkWalkOffOrEnd();
           }
         } else {
           const hitTitles = {
@@ -2346,19 +2508,27 @@
       state.outs++;
       state.balls = 0;
       state.strikes = 0;
-      state.ballState = 'idle';
-      state.hitData = null;
-      state.throwData = null;
-      state.batterRunnerActive = false;
-      if (batterRunnerMesh) batterRunnerMesh.visible = false;
-      if (landingMarkerMesh) landingMarkerMesh.visible = false;
+      clearActivePlayState(false);
 
       playSfx('out');
       showCallout(title, sub, 'text-rose-400', 1900);
       updateScoreboardUI();
 
       if (state.outs >= 3) {
-        switchHalfInning();
+        if (state.derbyMode) {
+          // 全壘打練習模式：不攻守交換，重置出局數繼續爽打
+          setTimeout(() => {
+            if (!state.derbyMode || state.gameOver) return;
+            state.outs = 0;
+            state.balls = 0;
+            state.strikes = 0;
+            updateScoreboardUI();
+            showCallout('💥 全壘打練習繼續！', '出局數已重置，繼續挑戰大牆！', 'text-amber-300', 1600);
+            restoreManualPhaseAfterPlay();
+          }, 1250);
+        } else {
+          switchHalfInning();
+        }
       } else {
         restoreManualPhaseAfterPlay();
       }
@@ -2368,14 +2538,15 @@
       if (state.gameOver || state.transitioningHalfInning) return;
       if (state.autoGame) {
         setPhase('auto');
+      } else if (state.derbyMode) {
+        setPhase('batting');
       } else {
         setPhase(isPlayerBattingNow() ? 'batting' : 'pitching');
       }
     }
 
     function checkWalkOffOrEnd() {
-      if (state.gameOver) return;
-      // 末局下半主隊超前即再見勝
+      if (state.gameOver || state.derbyMode) return;
       if (!state.isTop && state.inning >= state.maxInnings && state.homeScore > state.awayScore) {
         finishGame('🔥 再見勝利！藍焰隊逆轉奪勝！');
       }
@@ -2384,24 +2555,16 @@
     function switchHalfInning() {
       if (state.transitioningHalfInning || state.gameOver) return;
       state.transitioningHalfInning = true;
-      state.aiWindupTimer = 0;
-
-      const windupPill = document.getElementById('ai-windup-pill');
-      if (windupPill) windupPill.classList.remove('show');
-      const landingRing = document.getElementById('pitch-landing-ring');
-      if (landingRing) landingRing.style.opacity = '0';
-      if (landingMarkerMesh) landingMarkerMesh.visible = false;
+      clearActivePlayState(false);
 
       setTimeout(() => {
         state.transitioningHalfInning = false;
         if (state.gameOver) return;
 
-        // 檢查九局上結束時主隊是否已經領先
         if (state.isTop && state.inning >= state.maxInnings && state.homeScore > state.awayScore) {
           finishGame('藍焰隊提前鎖定勝利！');
           return;
         }
-        // 檢查九局下結束是否分出勝負
         if (!state.isTop && state.inning >= state.maxInnings && state.awayScore !== state.homeScore) {
           finishGame(state.awayScore > state.homeScore ? '赤隼隊贏得比賽！' : '藍焰隊贏得比賽！');
           return;
@@ -2429,8 +2592,9 @@
 
     function finishGame(reason) {
       state.gameOver = true;
-      state.ballState = 'idle';
       state.autoGame = false;
+      clearActivePlayState(false);
+
       const overlay = document.getElementById('gameover-overlay');
       const titleEl = document.getElementById('gameover-title');
       const subEl = document.getElementById('gameover-subtitle');
@@ -2511,6 +2675,7 @@
     function resetFullGame(autoStart = false) {
       state.gameOver = false;
       state.transitioningHalfInning = false;
+      state.derbyMode = false;
       state.inning = 1;
       state.isTop = true;
       state.awayScore = 0;
@@ -2519,18 +2684,9 @@
       state.strikes = 0;
       state.outs = 0;
       state.bases = [false, false, false];
-      state.ballState = 'idle';
-      state.pitchData = null;
-      state.hitData = null;
-      state.throwData = null;
       state.autoGame = false;
-      state.aiWindupTimer = 0;
-      state.batterRunnerActive = false;
 
-      if (batterRunnerMesh) batterRunnerMesh.visible = false;
-      const landingRing = document.getElementById('pitch-landing-ring');
-      if (landingRing) landingRing.style.opacity = '0';
-      if (landingMarkerMesh) landingMarkerMesh.visible = false;
+      clearActivePlayState(true);
 
       state.pitchers.forEach((p) => { p.stamina = 100; });
       state.trainPoints = 3;
@@ -2569,12 +2725,15 @@
         updateScoreboardUI();
         showCallout('🔥 九局突破僵局！', '一二壘有人直接開打！', 'text-rose-400');
       } else if (mode === 'derby') {
+        state.derbyMode = true;
         setDifficulty('easy');
         setPitchTempo('slow');
         state.playerSide = 'away';
         state.isTop = true;
+        syncTeamUniformColors();
+        updateScoreboardUI();
         setPhase('batting');
-        showCallout('💥 全壘打練習模式', '輕鬆難度＋慢速球，盡情開轟！', 'text-amber-300');
+        showCallout('💥 全壘打練習模式', '輕鬆難度＋慢速好球，盡情開轟！', 'text-amber-300');
       }
     }
 
@@ -2587,6 +2746,7 @@
           ? 'px-3 py-1 rounded-lg text-xs font-extrabold bg-emerald-500/25 text-emerald-300 border border-emerald-400/50 cursor-pointer'
           : 'px-3 py-1 rounded-lg text-xs font-extrabold bg-slate-700 text-slate-300 border border-slate-500 cursor-pointer';
       }
+      updateManualAiPitchBtn();
     }
 
     function toggleAutoGame() {
@@ -2603,15 +2763,14 @@
     }
 
     function forceSwitchSide(targetPhase) {
+      state.derbyMode = false;
       if (targetPhase === 'batting' && !isPlayerBattingNow()) {
         state.isTop = state.playerSide === 'away';
       } else if (targetPhase === 'pitching' && isPlayerBattingNow()) {
         state.isTop = state.playerSide !== 'away';
       }
-      state.ballState = 'idle';
-      state.pitchData = null;
-      state.hitData = null;
       state.autoGame = false;
+      clearActivePlayState(true);
       syncTeamUniformColors();
       updateScoreboardUI();
       setPhase(targetPhase);
@@ -2743,7 +2902,7 @@
       });
     }
 
-    // 產出乾淨可獨立啟動的 HTML 字串（重置遮罩、選單與畫布）
+    // 產出乾淨可獨立啟動的 HTML 字串
     function buildCleanExportHtml() {
       const clone = document.documentElement.cloneNode(true);
       const canvasHost = clone.querySelector('#canvas-container');
@@ -2764,10 +2923,13 @@
       if (drawer) drawer.classList.remove('open');
       const backdrop = clone.querySelector('#drawer-backdrop');
       if (backdrop) backdrop.classList.add('hidden');
+      const scoreAway = clone.querySelector('#score-away');
+      if (scoreAway) scoreAway.textContent = '0';
+      const scoreHome = clone.querySelector('#score-home');
+      if (scoreHome) scoreHome.textContent = '0';
       return '<!DOCTYPE html>\n' + clone.outerHTML;
     }
 
-    // 匯出乾淨可獨立啟動的 index.html 供上傳 GitHub Pages
     function downloadIndexHtml() {
       try {
         const htmlText = buildCleanExportHtml();
@@ -2786,7 +2948,6 @@
       }
     }
 
-    // 使用相容於 iFrame 的方式一鍵複製完整 HTML 原始碼
     function copyFullHtml() {
       try {
         const htmlText = buildCleanExportHtml();
@@ -2829,7 +2990,7 @@
     }
 
     function setupInputHandlers() {
-      // 滑鼠移動相對於好球帶 1:1 瞄準（支援追打界外壞球 -1.35 ~ 1.35）
+      // 滑鼠移動相對於好球帶 1:1 瞄準
       window.addEventListener('mousemove', (e) => {
         if (!state.started || (state.phase !== 'batting' && state.phase !== 'pitching')) return;
         const sz = document.getElementById('strike-zone-overlay');
@@ -2843,7 +3004,7 @@
         updateReticleVisual();
       });
 
-      // 手機左側相對位移虛擬觸控瞄準（僅限觸控，絕不影響滑鼠）
+      // 手機左側相對位移虛擬觸控瞄準
       const pad = document.getElementById('mobile-aim-pad');
       let lastTouch = null;
       if (pad) {
@@ -2864,33 +3025,40 @@
         pad.addEventListener('pointercancel', () => { lastTouch = null; });
       }
 
-      // 捕獲階段攔截右鍵（100% 觸發揮棒／投球並停用瀏覽器右鍵選單）
+      // 修正：contextmenu 僅阻止預設選單，不重複觸發揮棒／投球（已由 pointerdown button===2 零延遲觸發）
       window.addEventListener('contextmenu', (e) => {
         if (!state.started) return;
         const drawer = document.getElementById('coach-drawer');
         if (drawer && drawer.classList.contains('open')) return;
         e.preventDefault();
-        if (state.phase === 'batting' || state.phase === 'pitching') {
-          triggerPrimaryAction();
-        }
       }, { capture: true });
 
       window.addEventListener('pointerdown', (e) => {
+        // 點擊鏡頭選單外部時自動收合
+        const camPopup = document.getElementById('camera-popup');
+        if (camPopup && !camPopup.classList.contains('hidden')) {
+          if (!e.target.closest('#camera-popup, #btn-cam-toggle')) {
+            camPopup.classList.add('hidden');
+            camPopup.classList.remove('flex');
+          }
+        }
+
         if (!state.started) return;
-        // 右鍵（button === 2）：在任何畫布或 HUD 上立即觸發
+
+        // 右鍵（button === 2）：立即觸發揮棒或投球
         if (e.button === 2 && (state.phase === 'batting' || state.phase === 'pitching')) {
           e.preventDefault();
           triggerPrimaryAction();
           return;
         }
-        // 左鍵（button === 0）：點擊 3D 畫布空白處立即觸發（避開所有按鈕與選單）
+
+        // 左鍵（button === 0）：避開所有 HUD、迷你壘包、手機瞄準區與彈窗
         if (e.button === 0 && (state.phase === 'batting' || state.phase === 'pitching')) {
-          if (e.target.closest('button, aside, #camera-popup, #start-overlay, #gameover-overlay')) return;
+          if (e.target.closest('button, aside, .hud-glass, #mobile-aim-pad, .mini-base, #camera-popup, #start-overlay, #gameover-overlay')) return;
           triggerPrimaryAction();
         }
       }, { capture: true });
 
-      // 右下角揮棒與投球大按鈕零延遲監聽
       const btnSwing = document.getElementById('btn-swing');
       if (btnSwing) {
         btnSwing.addEventListener('pointerdown', (e) => {
@@ -2909,7 +3077,6 @@
         });
       }
 
-      // 鍵盤快捷鍵
       window.addEventListener('keydown', (e) => {
         if (!state.started || state.gameOver) return;
         if (e.code === 'Space') {
@@ -2926,6 +3093,11 @@
           else if (k === 'a') requestFielderThrow('3B');
           else if (k === 's') requestFielderThrow('HB');
         }
+      });
+
+      document.addEventListener('fullscreenchange', () => {
+        const btn = document.getElementById('btn-fullscreen');
+        if (btn) btn.textContent = document.fullscreenElement ? '🗗' : '⛶';
       });
 
       window.addEventListener('resize', () => {
@@ -2946,7 +3118,7 @@
       const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
       lastFrameTime = now;
 
-      // 1. AI 自動投球節奏（打擊模式或自動比賽模式）
+      // 1. AI 自動投球節奏
       if (state.started && !state.gameOver && !state.transitioningHalfInning && state.ballState === 'idle') {
         const shouldAiPitch = (state.phase === 'batting' && state.aiEnabled) || state.phase === 'auto';
         if (shouldAiPitch) {
@@ -2968,13 +3140,12 @@
       if (state.ballState === 'pitching' && state.pitchData && ballMesh) {
         const p = state.pitchData;
         p.elapsed += dt;
-        const u = p.elapsed / p.plateTime; // 0 = 離手, 1 = 過本壘
+        const u = p.elapsed / p.plateTime;
 
-        // 末段變化軌跡：確保 u = 1.0 時精準通過 (plateX, plateY, 0)
         const baseX = p.startX + (p.plateX - p.startX) * u;
         const baseY = p.startY + (p.plateY - p.startY) * u;
         const z = p.startZ + (0 - p.startZ) * u;
-        const curveFactor = u * (1 - u); // 在本壘前先往反方向弧線、於 u=1 收斂進目標點
+        const curveFactor = u * (1 - u);
         const curX = baseX - p.breakX * curveFactor * 2.2;
         const curY = Math.max(0.18, baseY - p.breakY * curveFactor * 2.2 + Math.sin(Math.min(1, u) * Math.PI) * 0.22);
 
@@ -2983,7 +3154,6 @@
           ballShadowMesh.position.set(curX, 0.03, z);
         }
 
-        // 進壘縮圈提示（黃=好球、藍=壞球、亮綠=最佳甜蜜揮棒時機）
         const ring = document.getElementById('pitch-landing-ring');
         if (ring) {
           if (!p.isPlayerPitching && state.phase === 'batting' && !p.swung) {
@@ -3014,7 +3184,6 @@
           }
         }
 
-        // AI 打者揮棒判斷（玩家投球或自動比賽時）
         const aiIsBatting = p.isPlayerPitching || state.phase === 'auto';
         if (aiIsBatting && !p.aiDecided && u >= 0.94) {
           p.aiDecided = true;
@@ -3035,7 +3204,6 @@
           }
         }
 
-        // 球進入捕手手套（未揮棒的好壞球結算）
         if (state.ballState === 'pitching' && p.elapsed >= p.totalDuration) {
           if (ring) ring.style.opacity = '0';
           const wasStrike = p.isStrikeZone;
@@ -3049,14 +3217,13 @@
         }
       }
 
-      // 3. 擊球飛行、落地彈跳、外野長打與 9 人接球判定
+      // 3. 擊球飛行、動態全壘打越牆／撞牆反彈判定與 9 人接球
       if (state.ballState === 'hit' && state.hitData && ballMesh) {
         const h = state.hitData;
         h.elapsed += dt;
 
-        // 顯示空中飛球／平飛球草皮落點提示光圈
         if (landingMarkerMesh) {
-          const showMarker = !h.isHomeRun && !h.bounced && !h.fielded && (h.subType === 'flyball' || h.subType === 'linedrive');
+          const showMarker = !h.bounced && !h.fielded && (h.subType === 'flyball' || h.subType === 'linedrive');
           landingMarkerMesh.visible = showMarker;
           if (showMarker) {
             landingMarkerMesh.position.set(h.landingX, 0.05, h.landingZ);
@@ -3080,8 +3247,8 @@
             h.maxDistance = radialDist;
           }
 
-          // 3-1. 優先檢查「落地前空中接殺」（垂直掃掠避免高速球穿過手套）
-          if (!h.isHomeRun && !h.bounced && state.activeFielderIdx >= 0 && fielders[state.activeFielderIdx]) {
+          // 3-1. 優先檢查「落地前空中接殺」
+          if (!h.bounced && state.activeFielderIdx >= 0 && fielders[state.activeFielderIdx]) {
             const chaser = fielders[state.activeFielderIdx];
             const airMinY = Math.min(h.prevY, ballMesh.position.y);
             const airMaxY = Math.max(h.prevY, ballMesh.position.y);
@@ -3109,16 +3276,14 @@
           }
 
           if (state.hitData && !h.fielded) {
-            // 3-2. 全壘打越牆 vs 非全壘打撞牆反彈長打
-            if (h.isHomeRun && radialDist >= 98) {
-              state.ballState = 'idle';
-              state.hitData = null;
-              state.batterRunnerActive = false;
-              if (batterRunnerMesh) batterRunnerMesh.visible = false;
-              if (landingMarkerMesh) landingMarkerMesh.visible = false;
-              advanceRunnersOnHit(4, '🔥 全壘打！', `飛行距離 ${Math.round(radialDist + 10)}m`);
-            } else {
-              if (!h.isHomeRun && radialDist >= 98.5) {
+            // 3-2. 動態物理判定：到達外野牆 (r >= 98.5) 時，未落地且高度 > 3.9m 即為全壘打，否則撞牆反彈成活球長打
+            if (radialDist >= 98.5) {
+              if (!h.bounced && ballMesh.position.y > 3.9) {
+                const estDist = Math.round(radialDist + Math.max(6, ballMesh.position.y * 1.4));
+                playSfx('homerun');
+                clearActivePlayState(false);
+                advanceRunnersOnHit(4, '🔥 轟出大牆！全壘打！', `飛行距離 ${estDist}m`);
+              } else {
                 const nx = ballMesh.position.x / radialDist;
                 const nz = ballMesh.position.z / radialDist;
                 ballMesh.position.x = nx * 97.5;
@@ -3137,7 +3302,9 @@
                   updateFieldingButtonsState(true, 3, false);
                 }
               }
+            }
 
+            if (state.hitData && !h.fielded) {
               // 3-3. 落地彈跳與草皮滾動阻力
               if (ballMesh.position.y <= 0.14) {
                 ballMesh.position.y = 0.14;
@@ -3155,9 +3322,9 @@
                 }
               }
 
-              // 3-4. 內野交接外野手，且僅於落地／穿出後才鎖定一壘安全
+              // 3-4. 內野交接外野手
               const inOutfieldNow = ballMesh.position.z < -42.5 || radialDist > 45;
-              if (!h.isHomeRun && inOutfieldNow) {
+              if (inOutfieldNow) {
                 if (!h.outfieldAssigned) {
                   h.outfieldAssigned = true;
                   const projX = !h.bounced ? h.landingX : ballMesh.position.x + h.vx * 0.45;
@@ -3175,15 +3342,15 @@
                     updateFieldingButtonsState(true, state.batterRunnerTargetBase, false);
                   }
                 }
-              } else if (!h.isHomeRun && h.outfieldAssigned && h.bounced && !h.outfieldReached) {
+              } else if (h.outfieldAssigned && h.bounced && !h.outfieldReached) {
                 h.outfieldReached = true;
                 if (state.phase === 'fielding') {
                   updateFieldingButtonsState(true, state.batterRunnerTargetBase, false);
                 }
               }
 
-              // 3-5. 隨擊球距離升級長打目標壘包（62m+ 二壘、84m+/撞牆 三壘）
-              if (!h.isHomeRun && h.outfieldReached) {
+              // 3-5. 隨擊球距離升級長打目標壘包
+              if (h.outfieldReached) {
                 const desiredTarget = (h.hitWall || h.maxDistance >= 84) ? 3 : (h.maxDistance >= 62 ? 2 : 1);
                 if (desiredTarget > state.batterRunnerTargetBase) {
                   state.batterRunnerTargetBase = desiredTarget;
@@ -3193,7 +3360,7 @@
                 }
               }
 
-              // 3-6. 7.5 秒防呆超時避免永久卡死
+              // 3-6. 7.5 秒防呆超時
               if (h.elapsed > 7.5) {
                 h.fielded = true;
                 const fallbackTarget = h.outfieldReached ? (h.maxDistance >= 84 ? '3B' : '2B') : '1B';
@@ -3210,7 +3377,7 @@
             camTargetLook.set(ballMesh.position.x * 0.55, 0.8, Math.max(-85, ballMesh.position.z));
           }
 
-          // 3-7. 滾地球／外野落地球撿球判定（使用線段掃掠防止快球穿透）
+          // 3-7. 滾地球／外野落地球撿球判定
           if (state.hitData && !h.fielded && state.activeFielderIdx >= 0 && fielders[state.activeFielderIdx]) {
             const chaser = fielders[state.activeFielderIdx];
             const groundDist = pointToSegmentDist2D(
@@ -3239,7 +3406,6 @@
             }
           }
         } else if (state.phase !== 'fielding') {
-          // AI 防守接球換手後傳球
           const diff = DIFFICULTY_PRESETS[state.difficulty] || DIFFICULTY_PRESETS.normal;
           if (h.elapsed - h.fieldedAt >= diff.transferDelay) {
             let aiTarget = '1B';
@@ -3252,7 +3418,7 @@
         }
       }
 
-      // 4. 玩家手動守備倒數條更新與逾時自動補位傳球
+      // 4. 玩家手動守備倒數條更新
       if (state.phase === 'fielding' && state.ballState === 'hit' && state.hitData) {
         state.fieldingCountdown = Math.max(0, state.fieldingCountdown - dt);
         const bar = document.getElementById('fielding-timer-bar');
@@ -3265,7 +3431,6 @@
             const autoTarget = state.queuedThrowBase || (h.outfieldReached ? (h.maxDistance >= 84 ? '3B' : '2B') : '1B');
             executeFielderThrow(autoTarget);
           } else {
-            // 尚未撿球時先等待撿球完成，若已預約傳球則留給撿球瞬間觸發
             state.fieldingCountdown = 0.6;
           }
         }
@@ -3290,7 +3455,7 @@
         }
       }
 
-      // 6. 打者跑壘員沿壘線繞壘動畫（0→1=本壘到一壘，1→2=一到二壘，2→3=二到三壘）
+      // 6. 打者跑壘員沿壘線繞壘動畫
       if (state.batterRunnerActive && batterRunnerMesh) {
         const runSpeed = state.runAggression === 'aggressive' ? 0.44 : 0.39;
         state.batterRunnerProgress = Math.min(state.batterRunnerTargetBase, state.batterRunnerProgress + runSpeed * dt);
@@ -3315,8 +3480,8 @@
         batterRunnerMesh.lookAt(toB.x, 0.02, toB.z);
       }
 
-      // 7. 9 人守備野手動態移動（追球 / 內野補位 / 外野協防 / 歸位）
-      const isBallInPlay = state.ballState === 'hit' && state.hitData && !state.hitData.isHomeRun;
+      // 7. 9 人守備野手動態移動
+      const isBallInPlay = state.ballState === 'hit' && Boolean(state.hitData);
       const diff = DIFFICULTY_PRESETS[state.difficulty] || DIFFICULTY_PRESETS.normal;
       const aiDefending = isPlayerBattingNow();
       const reactionGate = aiDefending ? diff.reactionDelay : 0.14;
@@ -3383,7 +3548,6 @@
         }
       }
 
-      // 閒置時球停在投手手套處
       if (state.ballState === 'idle' && ballMesh) {
         ballMesh.position.set(0.22, 1.62, -17.9);
         if (ballShadowMesh) ballShadowMesh.position.set(0.22, 0.03, -17.9);
