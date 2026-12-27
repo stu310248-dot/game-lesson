@@ -326,6 +326,52 @@
       background: rgba(148, 163, 184, 0.35);
       border-radius: 999px;
     }
+
+    /* 氣勢必殺發光脈衝 */
+    @keyframes feverPulse {
+      0%, 100% { box-shadow: 0 0 12px rgba(250, 204, 21, 0.7), inset 0 0 8px rgba(250, 204, 21, 0.35); }
+      50% { box-shadow: 0 0 26px rgba(249, 115, 22, 0.95), inset 0 0 14px rgba(254, 240, 138, 0.65); }
+    }
+    .fever-ready {
+      animation: feverPulse 1.1s infinite ease-in-out;
+      border-color: #facc15 !important;
+      background: linear-gradient(135deg, rgba(234, 88, 12, 0.85), rgba(202, 138, 4, 0.9)) !important;
+      color: #fff !important;
+    }
+    .fever-active-reticle {
+      border-color: #facc15 !important;
+      box-shadow: 0 0 22px rgba(250, 204, 21, 0.95), inset 0 0 10px rgba(254, 240, 138, 0.8) !important;
+    }
+
+    /* 投球完美節奏條 */
+    #pitch-meter-wrap {
+      position: fixed;
+      left: 50%;
+      top: calc(52% + min(22vw, 119px) + 18px);
+      transform: translateX(-50%);
+      width: min(56vw, 230px);
+      z-index: 22;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.12s ease;
+    }
+    #pitch-meter-wrap.show { opacity: 1; }
+
+    /* Statcast 擊球數據卡片 */
+    #statcast-card {
+      position: fixed;
+      top: 72px;
+      right: 12px;
+      z-index: 24;
+      transform: translateX(120%);
+      opacity: 0;
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+      pointer-events: none;
+    }
+    #statcast-card.show {
+      transform: translateX(0);
+      opacity: 1;
+    }
   </style>
 </head>
 <body>
@@ -429,6 +475,48 @@
     <div id="aim-reticle"></div>
   </div>
 
+  <!-- 投球按住蓄力完美節奏條 -->
+  <div id="pitch-meter-wrap" class="hud-glass rounded-xl px-2.5 py-1.5 border border-sky-400/40">
+    <div class="flex justify-between text-[10px] font-extrabold text-sky-200 mb-1">
+      <span>🎯 放開投球</span>
+      <span class="text-emerald-300">綠區 +6 km/h 零誤差</span>
+    </div>
+    <div class="relative h-3 rounded-full bg-slate-900/90 overflow-hidden border border-slate-700">
+      <div class="absolute inset-y-0 left-[38%] w-[24%] bg-emerald-400/80 shadow-[0_0_10px_#34d399]"></div>
+      <div id="pitch-meter-cursor" class="absolute top-0 bottom-0 w-1.5 bg-white shadow-[0_0_8px_#fff] rounded-full" style="left: 50%; transform: translateX(-50%);"></div>
+    </div>
+  </div>
+
+  <!-- Statcast 擊球數據儀表板卡片 -->
+  <div id="statcast-card" class="hud-glass rounded-2xl px-3.5 py-2.5 border border-sky-400/40 min-w-[210px]">
+    <div class="flex items-center justify-between gap-2 border-b border-slate-700/70 pb-1 mb-1.5">
+      <span class="text-[10px] font-black tracking-wider text-sky-300">📡 STATCAST 擊球追蹤</span>
+      <span id="statcast-streak" class="hidden text-[10px] font-black px-1.5 py-0.5 rounded bg-amber-500/25 text-amber-300">🔥 2 連安</span>
+    </div>
+    <div class="grid grid-cols-3 gap-2 text-center">
+      <div>
+        <div class="text-[9px] text-slate-400 font-bold">擊球初速</div>
+        <div id="sc-ev" class="text-sm font-black text-white tabular-nums">--</div>
+      </div>
+      <div>
+        <div class="text-[9px] text-slate-400 font-bold">擊球仰角</div>
+        <div id="sc-la" class="text-sm font-black text-amber-300 tabular-nums">--</div>
+      </div>
+      <div>
+        <div class="text-[9px] text-slate-400 font-bold">飛行距離</div>
+        <div id="sc-dist" class="text-sm font-black text-emerald-300 tabular-nums">--</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 10 球全壘打大賽專屬頂部計分條 -->
+  <div id="derby-hud-bar" class="hidden fixed top-3 left-1/2 -translate-x-1/2 z-20 hud-glass rounded-2xl px-4 py-1.5 border border-amber-400/50 items-center gap-4 text-xs font-extrabold">
+    <span class="text-amber-300">💥 10球全壘打賽</span>
+    <span>剩餘 <b id="derby-balls-left" class="text-white text-sm">10</b> 球</span>
+    <span>全壘打 <b id="derby-hr-count" class="text-emerald-300 text-sm">0</b> 支</span>
+    <span class="hidden sm:inline">總距離 <b id="derby-total-dist" class="text-sky-300 text-sm">0</b>m</span>
+  </div>
+
   <!-- AI 準備投球提示 -->
   <div id="ai-windup-pill" class="hud-glass px-4 py-1.5 rounded-full text-xs font-extrabold text-amber-300 border border-amber-400/40">
     ⚾ AI 投手準備投球…
@@ -442,54 +530,74 @@
 
   <!-- ================= 四角極簡浮動 HUD ================= -->
 
-  <!-- 左上角：精簡記分板 + 可點擊盜壘迷你壘包 -->
-  <div class="fixed top-3 left-3 z-20 flex items-center gap-2.5 hud-glass rounded-2xl px-3 py-2">
-    <div class="flex flex-col gap-1 min-w-[104px]">
-      <div class="flex items-center justify-between text-xs font-extrabold">
-        <span class="flex items-center gap-1.5 text-rose-300">
-          <span class="w-2 h-2 rounded-full bg-rose-500"></span>赤隼
-          <span id="away-you-badge" class="text-[9px] px-1 rounded bg-rose-500/30 text-rose-200">你</span>
-        </span>
-        <span id="score-away" class="text-sm font-black text-white tabular-nums">0</span>
+  <!-- 左上角：精簡記分板 + 可點擊盜壘迷你壘包 + 氣勢條與打者資訊 -->
+  <div class="fixed top-3 left-3 z-20 flex flex-col gap-1.5">
+    <div class="flex items-center gap-2.5 hud-glass rounded-2xl px-3 py-2">
+      <div class="flex flex-col gap-1 min-w-[104px]">
+        <div class="flex items-center justify-between text-xs font-extrabold">
+          <span class="flex items-center gap-1.5 text-rose-300">
+            <span class="w-2 h-2 rounded-full bg-rose-500"></span>赤隼
+            <span id="away-you-badge" class="text-[9px] px-1 rounded bg-rose-500/30 text-rose-200">你</span>
+          </span>
+          <span id="score-away" class="text-sm font-black text-white tabular-nums">0</span>
+        </div>
+        <div class="flex items-center justify-between text-xs font-extrabold">
+          <span class="flex items-center gap-1.5 text-sky-300">
+            <span class="w-2 h-2 rounded-full bg-sky-500"></span>藍焰
+            <span id="home-you-badge" class="hidden text-[9px] px-1 rounded bg-sky-500/30 text-sky-200">你</span>
+          </span>
+          <span id="score-home" class="text-sm font-black text-white tabular-nums">0</span>
+        </div>
+        <div class="flex items-center justify-between border-t border-slate-700/70 pt-1 mt-0.5 text-[11px] font-bold text-amber-300">
+          <span id="inning-display">1局上</span>
+          <span id="phase-badge" class="text-[10px] px-1.5 py-0.5 rounded-md bg-slate-800 text-slate-200">打擊</span>
+        </div>
       </div>
-      <div class="flex items-center justify-between text-xs font-extrabold">
-        <span class="flex items-center gap-1.5 text-sky-300">
-          <span class="w-2 h-2 rounded-full bg-sky-500"></span>藍焰
-          <span id="home-you-badge" class="hidden text-[9px] px-1 rounded bg-sky-500/30 text-sky-200">你</span>
-        </span>
-        <span id="score-home" class="text-sm font-black text-white tabular-nums">0</span>
+
+      <!-- B / S / O 燈號 -->
+      <div class="flex flex-col gap-1 border-l border-slate-700/70 pl-2.5 text-[10px] font-bold text-slate-300">
+        <div class="flex items-center gap-1">
+          <span class="w-3 text-emerald-400">B</span>
+          <span id="b-dot-1" class="count-dot"></span>
+          <span id="b-dot-2" class="count-dot"></span>
+          <span id="b-dot-3" class="count-dot"></span>
+        </div>
+        <div class="flex items-center gap-1">
+          <span class="w-3 text-amber-400">S</span>
+          <span id="s-dot-1" class="count-dot"></span>
+          <span id="s-dot-2" class="count-dot"></span>
+        </div>
+        <div class="flex items-center gap-1">
+          <span class="w-3 text-rose-400">O</span>
+          <span id="o-dot-1" class="count-dot"></span>
+          <span id="o-dot-2" class="count-dot"></span>
+        </div>
       </div>
-      <div class="flex items-center justify-between border-t border-slate-700/70 pt-1 mt-0.5 text-[11px] font-bold text-amber-300">
-        <span id="inning-display">1局上</span>
-        <span id="phase-badge" class="text-[10px] px-1.5 py-0.5 rounded-md bg-slate-800 text-slate-200">打擊</span>
+
+      <!-- 迷你壘包（點擊可嘗試盜壘） -->
+      <div class="mini-diamond border-l border-slate-700/70 pl-2" title="點擊有人的壘包發動盜壘">
+        <div id="mini-base-2" class="mini-base base-2" onclick="attemptSteal(1)" title="二壘跑者盜壘"></div>
+        <div id="mini-base-3" class="mini-base base-3" onclick="attemptSteal(2)" title="三壘跑者盜本壘"></div>
+        <div id="mini-base-1" class="mini-base base-1" onclick="attemptSteal(0)" title="一壘跑者盜二壘"></div>
       </div>
     </div>
 
-    <!-- B / S / O 燈號 -->
-    <div class="flex flex-col gap-1 border-l border-slate-700/70 pl-2.5 text-[10px] font-bold text-slate-300">
-      <div class="flex items-center gap-1">
-        <span class="w-3 text-emerald-400">B</span>
-        <span id="b-dot-1" class="count-dot"></span>
-        <span id="b-dot-2" class="count-dot"></span>
-        <span id="b-dot-3" class="count-dot"></span>
-      </div>
-      <div class="flex items-center gap-1">
-        <span class="w-3 text-amber-400">S</span>
-        <span id="s-dot-1" class="count-dot"></span>
-        <span id="s-dot-2" class="count-dot"></span>
-      </div>
-      <div class="flex items-center gap-1">
-        <span class="w-3 text-rose-400">O</span>
-        <span id="o-dot-1" class="count-dot"></span>
-        <span id="o-dot-2" class="count-dot"></span>
-      </div>
-    </div>
+    <!-- 熱血氣勢條 + 目前上場打者 -->
+    <div class="flex items-center gap-1.5">
+      <button id="btn-fever" onclick="activateFever()" class="hud-glass flex-1 rounded-xl px-2.5 py-1.5 border border-slate-600/60 text-left transition cursor-pointer">
+        <div class="flex items-center justify-between text-[10px] font-extrabold mb-0.5">
+          <span id="fever-label" class="text-amber-300">🔥 氣勢 0%</span>
+          <span id="fever-hint" class="text-slate-400">集滿按 F</span>
+        </div>
+        <div class="w-full h-1.5 bg-slate-900/90 rounded-full overflow-hidden">
+          <div id="fever-bar-fill" class="h-full bg-gradient-to-r from-amber-500 via-orange-400 to-yellow-300 transition-all duration-300" style="width: 0%;"></div>
+        </div>
+      </button>
 
-    <!-- 迷你壘包（點擊可嘗試盜壘） -->
-    <div class="mini-diamond border-l border-slate-700/70 pl-2" title="點擊有人的壘包發動盜壘">
-      <div id="mini-base-2" class="mini-base base-2" onclick="attemptSteal(1)" title="二壘跑者盜壘"></div>
-      <div id="mini-base-3" class="mini-base base-3" onclick="attemptSteal(2)" title="三壘跑者盜本壘"></div>
-      <div id="mini-base-1" class="mini-base base-1" onclick="attemptSteal(0)" title="一壘跑者盜二壘"></div>
+      <div class="hud-glass rounded-xl px-2.5 py-1.5 border border-slate-600/50 max-w-[132px]">
+        <div id="hud-batter-name" class="text-[11px] font-black text-white truncate">1棒 陳晨威</div>
+        <div id="hud-batter-trait" class="text-[9px] font-bold text-emerald-300 truncate">⚡ 核彈頭腳程</div>
+      </div>
     </div>
   </div>
 
@@ -516,26 +624,37 @@
   </div>
 
   <!-- 左下角：依攻守動態切換的輔助控制面板 -->
-  <div class="fixed bottom-3 left-3 z-20 max-w-[54vw] sm:max-w-xs">
-    <!-- 打擊模式：跑壘策略 + 球速提示 + AI關閉時手動發球 -->
+  <div class="fixed bottom-3 left-3 z-20 max-w-[58vw] sm:max-w-xs">
+    <!-- 打擊模式：三種揮棒姿態 + 跑壘策略 + 球速提示 + AI關閉時手動發球 -->
     <div id="bl-batting" class="hud-glass rounded-2xl p-2.5 flex flex-col gap-1.5">
       <div class="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-300">
-        <span>跑壘策略</span>
+        <span>揮棒姿態 (Q/E)</span>
         <span id="last-pitch-readout" class="text-sky-300 font-extrabold">準備打擊</span>
       </div>
-      <div class="flex gap-1.5">
-        <button id="run-mode-safe" onclick="setRunAggression('safe')" class="flex-1 py-1.5 px-2.5 rounded-xl text-xs font-extrabold border border-sky-400 bg-sky-500/25 text-sky-200 transition cursor-pointer">
-          1 穩健
+      <div class="grid grid-cols-3 gap-1">
+        <button id="stance-btn-power" onclick="setSwingStance('power')" class="py-1.5 px-1 rounded-xl text-[11px] font-extrabold border border-slate-600 bg-slate-800/70 text-slate-300 transition cursor-pointer">
+          💥 強振
         </button>
-        <button id="run-mode-agg" onclick="setRunAggression('aggressive')" class="flex-1 py-1.5 px-2.5 rounded-xl text-xs font-extrabold border border-slate-600 bg-slate-800/70 text-slate-300 transition cursor-pointer">
-          2 積極
+        <button id="stance-btn-contact" onclick="setSwingStance('contact')" class="py-1.5 px-1 rounded-xl text-[11px] font-extrabold border border-emerald-400 bg-emerald-500/25 text-emerald-200 transition cursor-pointer">
+          🎯 巧打
+        </button>
+        <button id="stance-btn-bunt" onclick="setSwingStance('bunt')" class="py-1.5 px-1 rounded-xl text-[11px] font-extrabold border border-slate-600 bg-slate-800/70 text-slate-300 transition cursor-pointer">
+          🤏 短打
+        </button>
+      </div>
+      <div class="flex gap-1.5">
+        <button id="run-mode-safe" onclick="setRunAggression('safe')" class="flex-1 py-1 px-2 rounded-xl text-[11px] font-extrabold border border-sky-400 bg-sky-500/25 text-sky-200 transition cursor-pointer">
+          1 穩健跑壘
+        </button>
+        <button id="run-mode-agg" onclick="setRunAggression('aggressive')" class="flex-1 py-1 px-2 rounded-xl text-[11px] font-extrabold border border-slate-600 bg-slate-800/70 text-slate-300 transition cursor-pointer">
+          2 積極搶壘
         </button>
       </div>
       <!-- 當使用者關閉 AI 自動投球時顯示手動發球按鈕，避免卡住 -->
       <button id="btn-manual-ai-pitch" onclick="startPitch(false)" class="hidden w-full py-1.5 rounded-xl text-xs font-extrabold bg-emerald-600/85 hover:bg-emerald-500 text-white border border-emerald-400/50 cursor-pointer transition">
         ⚾ 手動讓投手發球
       </button>
-      <div class="text-[10px] text-slate-400">滑鼠移動瞄準 · 右鍵/左鍵/空白鍵揮棒</div>
+      <div class="text-[10px] text-slate-400">滑鼠瞄準 · 右鍵/空白揮棒 · F 發動必殺</div>
     </div>
 
     <!-- 投球模式：7 種球路 + 守備佈陣 -->
@@ -587,7 +706,7 @@
       <button id="btn-throw-pitch" class="btn-pitch-action w-28 h-28 sm:w-32 sm:h-32 rounded-full flex flex-col items-center justify-center text-white cursor-pointer">
         <span class="text-2xl sm:text-3xl leading-none">⚾</span>
         <span class="text-base sm:text-lg font-black mt-1">投球</span>
-        <span class="text-[10px] font-bold text-sky-100/90 mt-0.5">右鍵 / 空白</span>
+        <span class="text-[10px] font-bold text-sky-100/90 mt-0.5">點按 / 長按蓄力</span>
       </button>
     </div>
 
@@ -611,10 +730,11 @@
     </div>
 
     <!-- 分頁切換 -->
-    <div class="grid grid-cols-3 gap-1 p-2 border-b border-slate-700/70 bg-slate-900/50">
-      <button onclick="switchDrawerTab('match')" id="tab-btn-match" class="py-1.5 rounded-xl text-xs font-extrabold bg-amber-500/25 text-amber-300 border border-amber-400/50 cursor-pointer">賽事模式</button>
-      <button onclick="switchDrawerTab('bullpen')" id="tab-btn-bullpen" class="py-1.5 rounded-xl text-xs font-extrabold text-slate-300 hover:bg-slate-800 cursor-pointer">牛棚調度</button>
-      <button onclick="switchDrawerTab('train')" id="tab-btn-train" class="py-1.5 rounded-xl text-xs font-extrabold text-slate-300 hover:bg-slate-800 cursor-pointer">球員養成</button>
+    <div class="grid grid-cols-4 gap-1 p-2 border-b border-slate-700/70 bg-slate-900/50">
+      <button onclick="switchDrawerTab('match')" id="tab-btn-match" class="py-1.5 rounded-xl text-[11px] font-extrabold bg-amber-500/25 text-amber-300 border border-amber-400/50 cursor-pointer">賽事模式</button>
+      <button onclick="switchDrawerTab('bullpen')" id="tab-btn-bullpen" class="py-1.5 rounded-xl text-[11px] font-extrabold text-slate-300 hover:bg-slate-800 cursor-pointer">牛棚調度</button>
+      <button onclick="switchDrawerTab('train')" id="tab-btn-train" class="py-1.5 rounded-xl text-[11px] font-extrabold text-slate-300 hover:bg-slate-800 cursor-pointer">球員養成</button>
+      <button onclick="switchDrawerTab('stats')" id="tab-btn-stats" class="py-1.5 rounded-xl text-[11px] font-extrabold text-slate-300 hover:bg-slate-800 cursor-pointer">📊 戰績</button>
     </div>
 
     <div class="flex-1 overflow-y-auto thin-scroll p-4 space-y-4">
@@ -626,6 +746,25 @@
             <button id="menu-diff-easy" onclick="setDifficulty('easy')" class="py-2 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800/70 cursor-pointer">🌟 輕鬆</button>
             <button id="menu-diff-normal" onclick="setDifficulty('normal')" class="py-2 rounded-xl text-xs font-bold border-2 border-amber-400 bg-amber-500/20 text-amber-200 cursor-pointer">⚖️ 標準</button>
             <button id="menu-diff-pro" onclick="setDifficulty('pro')" class="py-2 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800/70 cursor-pointer">🔥 職棒</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-400 mb-1.5">投球球速節奏</label>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button id="speed-btn-slow" onclick="setPitchTempo('slow')" class="py-2 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800/70 cursor-pointer">🐢 慢速練習</button>
+            <button id="speed-btn-normal" onclick="setPitchTempo('normal')" class="py-2 rounded-xl text-xs font-bold border-2 border-sky-400 bg-sky-500/20 text-sky-200 cursor-pointer">⚾ 舒適標準</button>
+            <button id="speed-btn-fast" onclick="setPitchTempo('fast')" class="py-2 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800/70 cursor-pointer">⚡ 職棒高速</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-400 mb-1.5">比賽模式快速套用</label>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button onclick="applyGameMode('standard')" class="py-2 px-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 border border-slate-700 cursor-pointer">🏟️ 標準 9 局</button>
+            <button onclick="applyGameMode('quick3')" class="py-2 px-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 border border-slate-700 cursor-pointer">⚡ 3 局快打</button>
+            <button onclick="applyGameMode('tiebreak')" class="py-2 px-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 border border-slate-700 cursor-pointer">🔥 突破僵局</button>
+            <button onclick="applyGameMode('derby')" class="py-2 px-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 border border-slate-700 cursor-pointer">💥 10球全壘打賽</button>
           </div>
         </div>
 
@@ -741,6 +880,48 @@
           </div>
         </div>
       </div>
+
+      <!-- 分頁 4：本場戰績儀表板 -->
+      <div id="drawer-tab-stats" class="hidden space-y-3">
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="bg-slate-800/75 rounded-xl p-2.5 border border-slate-700/70">
+            <div class="text-[10px] text-slate-400 font-bold">安打 (H)</div>
+            <div id="stat-hits" class="text-xl font-black text-emerald-300 mt-0.5 tabular-nums">0</div>
+          </div>
+          <div class="bg-slate-800/75 rounded-xl p-2.5 border border-slate-700/70">
+            <div class="text-[10px] text-slate-400 font-bold">全壘打 (HR)</div>
+            <div id="stat-hrs" class="text-xl font-black text-amber-300 mt-0.5 tabular-nums">0</div>
+          </div>
+          <div class="bg-slate-800/75 rounded-xl p-2.5 border border-slate-700/70">
+            <div class="text-[10px] text-slate-400 font-bold">奪三振 (K)</div>
+            <div id="stat-ks" class="text-xl font-black text-sky-300 mt-0.5 tabular-nums">0</div>
+          </div>
+        </div>
+
+        <div class="space-y-2 bg-slate-800/60 rounded-2xl p-3 border border-slate-700/60 text-xs">
+          <div class="flex justify-between">
+            <span class="text-slate-400 font-bold">🚀 最高擊球初速</span>
+            <span id="stat-max-ev" class="font-black text-white tabular-nums">0 km/h</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-400 font-bold">🏟️ 最遠全壘打距離</span>
+            <span id="stat-max-hr" class="font-black text-amber-300 tabular-nums">0 m</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-400 font-bold">🔥 目前連續安打</span>
+            <span id="stat-streak" class="font-black text-emerald-300 tabular-nums">0 連安</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-400 font-bold">🏆 本場最長連安</span>
+            <span id="stat-best-streak" class="font-black text-sky-300 tabular-nums">0 連安</span>
+          </div>
+        </div>
+
+        <div class="bg-slate-800/50 rounded-2xl p-3 border border-slate-700/50">
+          <div class="text-xs font-extrabold text-amber-300 mb-2">📋 目前進攻打線（9 棒輪替）</div>
+          <div id="stats-lineup-list" class="space-y-1 text-[11px]"></div>
+        </div>
+      </div>
     </div>
   </aside>
 
@@ -823,11 +1004,45 @@
       { code: 'RF', label: '右外野手', name: '王聖傑', x: 34.0, z: -64.0, isInfield: false, speed: 11.4 }
     ];
 
+    const SWING_STANCES = {
+      power:   { label: '強振', contactMult: 0.86, sweetMult: 0.85, powerMult: 1.22 },
+      contact: { label: '巧打', contactMult: 1.25, sweetMult: 1.15, powerMult: 0.96 },
+      bunt:    { label: '短打', contactMult: 1.45, sweetMult: 1.20, powerMult: 0.35 }
+    };
+
+    const LINEUPS = {
+      away: [
+        { name: '陳晨威', trait: '⚡ 核彈頭腳程', power: 0.95, contact: 1.08, speed: 1.16 },
+        { name: '林立',   trait: '🎯 安打製造機', power: 1.04, contact: 1.12, speed: 1.06 },
+        { name: '陳傑憲', trait: '🔥 關鍵先生',   power: 1.06, contact: 1.14, speed: 1.08 },
+        { name: '張育成', trait: '💥 國防部長重砲', power: 1.18, contact: 1.02, speed: 0.98 },
+        { name: '吉力吉撈', trait: '💥 全壘打機器', power: 1.16, contact: 0.96, speed: 0.94 },
+        { name: '朱育賢', trait: '💪 左打長砲',   power: 1.12, contact: 0.98, speed: 0.95 },
+        { name: '江坤宇', trait: '🛡️ 游擊金手套', power: 0.94, contact: 1.10, speed: 1.05 },
+        { name: '林家正', trait: '🧠 沉穩配球',   power: 0.98, contact: 1.04, speed: 0.96 },
+        { name: '岳政華', trait: '⚡ 外野快腿',   power: 0.96, contact: 1.05, speed: 1.12 }
+      ],
+      home: [
+        { name: '邱智呈', trait: '⚡ 開路先鋒',   power: 0.98, contact: 1.08, speed: 1.14 },
+        { name: '王威晨', trait: '🎯 巧打隊長',   power: 0.96, contact: 1.12, speed: 1.08 },
+        { name: '林安可', trait: '💥 混血重砲',   power: 1.15, contact: 1.02, speed: 1.00 },
+        { name: '許基宏', trait: '💥 中心強打',   power: 1.14, contact: 1.00, speed: 0.94 },
+        { name: '陳子豪', trait: '💥 炸裂重砲',   power: 1.16, contact: 0.98, speed: 0.96 },
+        { name: '曾頌恩', trait: '💪 巨蛋重砲',   power: 1.13, contact: 0.97, speed: 0.98 },
+        { name: '李凱威', trait: '🎯 纏鬥大師',   power: 0.95, contact: 1.12, speed: 1.06 },
+        { name: '戴培峰', trait: '🛡️ 鐵捕強肩',   power: 0.97, contact: 1.03, speed: 0.95 },
+        { name: '郭天信', trait: '⚡ 天威快腿',   power: 0.94, contact: 1.07, speed: 1.15 }
+      ]
+    };
+
     const state = {
       started: false,
       gameOver: false,
       transitioningHalfInning: false,
       derbyMode: false,
+      derbyBallsLeft: 10,
+      derbyHRs: 0,
+      derbyTotalDist: 0,
       playerSide: 'away', // 'away' = 赤隼先攻, 'home' = 藍焰先守
       difficulty: 'normal',
       pitchTempo: 'normal',
@@ -848,6 +1063,11 @@
       audioEnabled: true,
       runAggression: 'safe', // 'safe' | 'aggressive'
       defenseShift: 'normal', // 'normal' | 'infieldIn' | 'outfieldDeep'
+      swingStance: 'contact', // 'power' | 'contact' | 'bunt'
+      fever: 0,
+      feverActive: false,
+      awayBatterIdx: 0,
+      homeBatterIdx: 0,
       selectedPitchIdx: 0,
       activePitcherIdx: 0,
       pitchers: [
@@ -861,6 +1081,31 @@
       trainVelBonus: 0,
       trainCtrlBonus: 0,
       trainPowBonus: 0,
+
+      // 投球完美節奏條狀態
+      pitchHoldActive: false,
+      pitchHoldStartMs: 0,
+      pitchMeterPos: 0.5,
+      pitchMeterDir: 1,
+
+      // 爽感特效計時器
+      hitstopTimer: 0,
+      camShakeTimer: 0,
+      camShakeIntensity: 0,
+      jumbotronFlashTimer: 0,
+      jumbotronBannerText: '',
+      statcastTimer: null,
+
+      // 本場戰績統計
+      stats: {
+        hits: 0,
+        hrs: 0,
+        ks: 0,
+        maxEv: 0,
+        maxHrDist: 0,
+        hitStreak: 0,
+        bestStreak: 0
+      },
 
       // 瞄準座標（好球帶正規化空間，允許超出追打壞球 -1.35 ~ 1.35）
       aimX: 0,
@@ -979,6 +1224,101 @@
           gain.connect(ctx.destination);
           osc.start(now);
           osc.stop(now + 0.26);
+        } else if (type === 'bunt') {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(190, now);
+          osc.frequency.exponentialRampToValueAtTime(75, now + 0.08);
+          gain.gain.setValueAtTime(0.22, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.1);
+        } else if (type === 'perfectCrack') {
+          [720, 340].forEach((f, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = idx === 0 ? 'sawtooth' : 'triangle';
+            osc.frequency.setValueAtTime(f, now);
+            osc.frequency.exponentialRampToValueAtTime(95, now + 0.16);
+            gain.gain.setValueAtTime(idx === 0 ? 0.32 : 0.26, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.19);
+          });
+        } else if (type === 'cheer') {
+          const dur = 1.15;
+          const bufSize = Math.floor(ctx.sampleRate * dur);
+          const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * 0.5;
+          const noise = ctx.createBufferSource();
+          noise.buffer = buf;
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(950, now);
+          filter.Q.setValueAtTime(1.2, now);
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.18, now + 0.22);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+          noise.connect(filter);
+          filter.connect(gain);
+          gain.connect(ctx.destination);
+          noise.start(now);
+          noise.stop(now + dur);
+        } else if (type === 'organ') {
+          // 經典棒球場風琴應援曲 Charge!
+          const notes = [
+            [392.0, 0.00, 0.11],
+            [523.25, 0.12, 0.11],
+            [659.25, 0.24, 0.11],
+            [783.99, 0.36, 0.22],
+            [659.25, 0.60, 0.11],
+            [783.99, 0.72, 0.36]
+          ];
+          notes.forEach(([freq, offset, dur]) => {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now + offset);
+            g.gain.setValueAtTime(0.14, now + offset);
+            g.gain.exponentialRampToValueAtTime(0.001, now + offset + dur);
+            osc.connect(g);
+            g.connect(ctx.destination);
+            osc.start(now + offset);
+            osc.stop(now + offset + dur + 0.02);
+          });
+        } else if (type === 'horn') {
+          [220, 277.18].forEach((freq) => {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(freq, now);
+            g.gain.setValueAtTime(0.11, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+            osc.connect(g);
+            g.connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.98);
+          });
+        } else if (type === 'fever') {
+          [440, 554.37, 659.25, 880].forEach((freq, i) => {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + i * 0.05);
+            g.gain.setValueAtTime(0.15, now + i * 0.05);
+            g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.05 + 0.32);
+            osc.connect(g);
+            g.connect(ctx.destination);
+            osc.start(now + i * 0.05);
+            osc.stop(now + i * 0.05 + 0.35);
+          });
         }
       } catch (e) {
         // 忽略瀏覽器音訊限制錯誤
@@ -995,28 +1335,16 @@
     const baseRunnersMeshes = [];
     const fielders = [];
 
+    // 3D 電子看板、拖尾與粒子特效池
+    let jumbotronCanvas, jumbotronCtx, jumbotronTex;
+    const trailMeshes = [];
+    const TRAIL_COUNT = 16;
+    const fxParticles = [];
+    const MAX_FX_PARTICLES = 140;
+
     const camTargetPos = new THREE.Vector3(0, 2.35, 6.4);
     const camTargetLook = new THREE.Vector3(0, 1.15, -18.0);
     const currentLook = new THREE.Vector3(0, 1.15, -18.0);
-
-    // 繪製圓角矩形（兼容不支援 ctx.roundRect 的舊版瀏覽器）
-    function drawRoundedRectPath(ctx, x, y, w, h, r) {
-      if (typeof ctx.roundRect === 'function') {
-        ctx.roundRect(x, y, w, h, r);
-      } else {
-        const radius = Math.min(r, w / 2, h / 2);
-        ctx.moveTo(x + radius, y);
-        ctx.lineTo(x + w - radius, y);
-        ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
-        ctx.lineTo(x + w, y + h - radius);
-        ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
-        ctx.lineTo(x + radius, y + h);
-        ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
-        ctx.lineTo(x, y + radius);
-        ctx.quadraticCurveTo(x, y, x + radius, y);
-        ctx.closePath();
-      }
-    }
 
     // 簡易頭頂位置徽章 Sprite 產生器
     function createBadgeSprite(text) {
@@ -1028,7 +1356,11 @@
       ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
       ctx.lineWidth = 4;
       ctx.beginPath();
-      drawRoundedRectPath(ctx, 10, 10, 108, 44, 14);
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(10, 10, 108, 44, 14);
+      } else {
+        ctx.rect(10, 10, 108, 44);
+      }
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#f8fafc';
@@ -1315,6 +1647,79 @@
         scene.add(lamp);
       });
 
+      // 8-1. 3D 巨型電子計分板（Jumbotron）＋立體觀眾看台
+      const standMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85, side: THREE.DoubleSide });
+      for (let tier = 0; tier < 3; tier++) {
+        const r = 104 + tier * 5.2;
+        const h = 3.2;
+        const tierMesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(r, r - 1.5, h, 36, 1, true, Math.PI * 0.72, Math.PI * 0.56),
+          standMat
+        );
+        tierMesh.position.set(0, 4.2 + tier * 3.1, 0);
+        scene.add(tierMesh);
+      }
+
+      // 點陣觀眾席（使用單一 Points 維持 60 FPS）
+      const crowdCount = 420;
+      const crowdPos = new Float32Array(crowdCount * 3);
+      const crowdCol = new Float32Array(crowdCount * 3);
+      const palette = [new THREE.Color(0xf8fafc), new THREE.Color(0xfacc15), new THREE.Color(0xf43f5e), new THREE.Color(0x38bdf8), new THREE.Color(0x34d399)];
+      for (let i = 0; i < crowdCount; i++) {
+        const theta = Math.PI * 0.74 + Math.random() * Math.PI * 0.52;
+        const tier = Math.floor(Math.random() * 3);
+        const r = 103.5 + tier * 5.0 + (Math.random() - 0.5) * 1.6;
+        crowdPos[i * 3] = Math.sin(theta) * r;
+        crowdPos[i * 3 + 1] = 5.4 + tier * 3.1 + Math.random() * 0.8;
+        crowdPos[i * 3 + 2] = Math.cos(theta) * r;
+        const c = palette[i % palette.length];
+        crowdCol[i * 3] = c.r;
+        crowdCol[i * 3 + 1] = c.g;
+        crowdCol[i * 3 + 2] = c.b;
+      }
+      const crowdGeo = new THREE.BufferGeometry();
+      crowdGeo.setAttribute('position', new THREE.BufferAttribute(crowdPos, 3));
+      crowdGeo.setAttribute('color', new THREE.BufferAttribute(crowdCol, 3));
+      scene.add(new THREE.Points(crowdGeo, new THREE.PointsMaterial({ size: 1.1, vertexColors: true })));
+
+      // 中外野巨型 Jumbotron 結構與動態 CanvasTexture
+      const jbFrame = new THREE.Mesh(
+        new THREE.BoxGeometry(34, 15, 1.4),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 })
+      );
+      jbFrame.position.set(0, 17.5, -108);
+      scene.add(jbFrame);
+      [-12, 12].forEach((px) => {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(1.8, 12, 1.8), towerMat);
+        leg.position.set(px, 6, -108);
+        scene.add(leg);
+      });
+      jumbotronCanvas = document.createElement('canvas');
+      jumbotronCanvas.width = 512;
+      jumbotronCanvas.height = 256;
+      jumbotronCtx = jumbotronCanvas.getContext('2d');
+      jumbotronTex = new THREE.CanvasTexture(jumbotronCanvas);
+      const jbScreen = new THREE.Mesh(
+        new THREE.PlaneGeometry(31.6, 13.0),
+        new THREE.MeshBasicMaterial({ map: jumbotronTex })
+      );
+      jbScreen.position.set(0, 17.5, -107.2);
+      scene.add(jbScreen);
+      updateJumbotronTexture();
+
+      // 8-2. 3D 球體動態殘影拖尾池
+      trailMeshes.length = 0;
+      const trailGeo = new THREE.SphereGeometry(0.11, 8, 8);
+      for (let i = 0; i < TRAIL_COUNT; i++) {
+        const tm = new THREE.Mesh(
+          trailGeo,
+          new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0 })
+        );
+        tm.visible = false;
+        scene.add(tm);
+        trailMeshes.push(tm);
+      }
+
       // 9. 3D 好球帶參考框
       const szEdges = new THREE.EdgesGeometry(new THREE.BoxGeometry(0.92, 0.96, 0.08));
       strikeZoneBox = new THREE.LineSegments(
@@ -1427,6 +1832,130 @@
       syncTeamUniformColors();
     }
 
+    function updateJumbotronTexture(bannerText = '') {
+      if (!jumbotronCtx || !jumbotronTex) return;
+      const ctx = jumbotronCtx;
+      ctx.fillStyle = '#07101f';
+      ctx.fillRect(0, 0, 512, 256);
+
+      ctx.strokeStyle = bannerText ? '#facc15' : '#38bdf8';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(8, 8, 496, 240);
+
+      if (bannerText) {
+        ctx.fillStyle = '#facc15';
+        ctx.font = '900 58px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(bannerText, 256, 122);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '700 22px Inter, sans-serif';
+        ctx.fillText('DIAMOND BASEBALL 3D', 256, 186);
+      } else {
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = '800 22px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(state.derbyMode ? 'HOME RUN DERBY' : `${state.inning} INNING · ${state.isTop ? 'TOP' : 'BOT'}`, 256, 46);
+
+        ctx.fillStyle = '#fb7185';
+        ctx.font = '900 32px Inter, sans-serif';
+        ctx.fillText('AWAY', 136, 108);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 66px Inter, sans-serif';
+        ctx.fillText(String(state.awayScore), 136, 178);
+
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = '900 32px Inter, sans-serif';
+        ctx.fillText('HOME', 376, 108);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 66px Inter, sans-serif';
+        ctx.fillText(String(state.homeScore), 376, 178);
+
+        ctx.fillStyle = '#facc15';
+        ctx.font = '800 26px Inter, sans-serif';
+        ctx.fillText(`OUT ${state.outs}`, 256, 152);
+      }
+      jumbotronTex.needsUpdate = true;
+    }
+
+    function flashJumbotron(text, duration = 2.6) {
+      state.jumbotronBannerText = text;
+      state.jumbotronFlashTimer = duration;
+      updateJumbotronTexture(text);
+    }
+
+    function resetBallTrail() {
+      trailMeshes.forEach((tm) => {
+        tm.visible = false;
+        tm.material.opacity = 0;
+      });
+    }
+
+    function pushBallTrailPoint(pos, colorHex) {
+      for (let i = trailMeshes.length - 1; i > 0; i--) {
+        const cur = trailMeshes[i];
+        const prev = trailMeshes[i - 1];
+        cur.position.copy(prev.position);
+        cur.visible = prev.visible;
+        if (cur.visible) {
+          const ratio = 1 - i / trailMeshes.length;
+          cur.scale.setScalar(0.35 + ratio * 0.75);
+          cur.material.color.setHex(colorHex);
+          cur.material.opacity = ratio * 0.65;
+        }
+      }
+      if (trailMeshes[0]) {
+        trailMeshes[0].position.copy(pos);
+        trailMeshes[0].visible = true;
+        trailMeshes[0].scale.setScalar(1.0);
+        trailMeshes[0].material.color.setHex(colorHex);
+        trailMeshes[0].material.opacity = 0.75;
+      }
+    }
+
+    function spawnParticles(origin, count, colorHexList, speedMin, speedMax, life = 0.9, gravity = 14) {
+      if (!scene) return;
+      const geo = new THREE.SphereGeometry(0.18, 6, 6);
+      for (let i = 0; i < count; i++) {
+        if (fxParticles.length >= MAX_FX_PARTICLES) {
+          const old = fxParticles.shift();
+          scene.remove(old.mesh);
+          old.mesh.material.dispose();
+        }
+        const col = colorHexList[i % colorHexList.length];
+        const mat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 1 });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.copy(origin);
+        scene.add(mesh);
+
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.random() * Math.PI * 0.75;
+        const spd = speedMin + Math.random() * (speedMax - speedMin);
+        fxParticles.push({
+          mesh,
+          vx: Math.sin(phi) * Math.cos(theta) * spd,
+          vy: Math.cos(phi) * spd + 2.5,
+          vz: Math.sin(phi) * Math.sin(theta) * spd,
+          life,
+          maxLife: life,
+          gravity
+        });
+      }
+    }
+
+    function launchHomeRunFireworks() {
+      const spots = [
+        new THREE.Vector3(-32, 26, -96),
+        new THREE.Vector3(0, 32, -100),
+        new THREE.Vector3(32, 26, -96)
+      ];
+      spots.forEach((pt, idx) => {
+        setTimeout(() => {
+          spawnParticles(pt, 28, [0xfacc15, 0xf43f5e, 0x38bdf8, 0x34d399, 0xa78bfa], 8, 22, 1.5, 9.5);
+        }, idx * 240);
+      });
+    }
+
     // 依目前攻守方自動切換赤隼（紅）／藍焰（藍）球衣
     function syncTeamUniformColors() {
       const battingIsAway = state.isTop;
@@ -1518,6 +2047,7 @@
 
       clearQueuedThrowHighlight();
       resetFielderHighlights();
+      resetBallTrail();
 
       if (resetFielderPositions) {
         fielders.forEach((f) => {
@@ -1871,6 +2401,18 @@
       if (awayBadge) awayBadge.classList.toggle('hidden', state.playerSide !== 'away');
       if (homeBadge) homeBadge.classList.toggle('hidden', state.playerSide !== 'home');
 
+      const derbyBar = document.getElementById('derby-hud-bar');
+      if (derbyBar) {
+        derbyBar.classList.toggle('hidden', !state.derbyMode);
+        derbyBar.classList.toggle('flex', state.derbyMode);
+      }
+      const dBalls = document.getElementById('derby-balls-left');
+      const dHrs = document.getElementById('derby-hr-count');
+      const dDist = document.getElementById('derby-total-dist');
+      if (dBalls) dBalls.textContent = String(state.derbyBallsLeft);
+      if (dHrs) dHrs.textContent = String(state.derbyHRs);
+      if (dDist) dDist.textContent = String(Math.round(state.derbyTotalDist));
+
       for (let i = 1; i <= 3; i++) {
         const d = document.getElementById(`b-dot-${i}`);
         if (d) d.classList.toggle('ball-on', state.balls >= i);
@@ -1902,7 +2444,132 @@
         pVelEl.textContent = `${effVel} km/h`;
       }
 
+      updateBatterHUD();
+      updateFeverUI();
+      updateStatsUI();
+      if (state.jumbotronFlashTimer <= 0) updateJumbotronTexture();
       renderBullpenList();
+    }
+
+    function getCurrentBatter() {
+      const team = state.isTop ? LINEUPS.away : LINEUPS.home;
+      const idx = state.isTop ? state.awayBatterIdx : state.homeBatterIdx;
+      return { ...team[idx % 9], order: (idx % 9) + 1 };
+    }
+
+    function advanceBatterOrder() {
+      if (state.isTop) state.awayBatterIdx = (state.awayBatterIdx + 1) % 9;
+      else state.homeBatterIdx = (state.homeBatterIdx + 1) % 9;
+      updateBatterHUD();
+    }
+
+    function updateBatterHUD() {
+      const b = getCurrentBatter();
+      const nameEl = document.getElementById('hud-batter-name');
+      const traitEl = document.getElementById('hud-batter-trait');
+      if (nameEl) nameEl.textContent = `${b.order}棒 ${b.name}`;
+      if (traitEl) traitEl.textContent = b.trait;
+    }
+
+    function addFever(amount) {
+      if (state.feverActive) return;
+      state.fever = Math.max(0, Math.min(100, state.fever + amount));
+      updateFeverUI();
+    }
+
+    function updateFeverUI() {
+      const btn = document.getElementById('btn-fever');
+      const lbl = document.getElementById('fever-label');
+      const hint = document.getElementById('fever-hint');
+      const fill = document.getElementById('fever-bar-fill');
+      if (fill) fill.style.width = `${state.fever}%`;
+      if (lbl) lbl.textContent = state.feverActive ? '⚡ 必殺發動中！' : `🔥 氣勢 ${Math.round(state.fever)}%`;
+      if (hint) hint.textContent = state.feverActive ? '下一球生效' : (state.fever >= 100 ? '點我 / 按 F' : '集滿按 F');
+      if (btn) btn.classList.toggle('fever-ready', state.fever >= 100 || state.feverActive);
+
+      const reticle = document.getElementById('aim-reticle');
+      if (reticle) reticle.classList.toggle('fever-active-reticle', state.feverActive);
+    }
+
+    function activateFever() {
+      if (!state.started || state.gameOver || state.fever < 100 || state.feverActive) return;
+      state.fever = 0;
+      state.feverActive = true;
+      updateFeverUI();
+      playSfx('fever');
+      playSfx('organ');
+      flashJumbotron('FEVER MODE!', 2.2);
+      const isBat = isPlayerBattingNow();
+      showCallout(
+        isBat ? '🔥 鷹眼爆發（FEVER）！' : '⚡ 魔球極速（FEVER）！',
+        isBat ? '下一球 0.55x 子彈時間＋火力 +35%' : '下一球 +12 km/h＋變化 1.65x 閃電尾跡',
+        'text-amber-300',
+        2200
+      );
+    }
+
+    function setSwingStance(stance) {
+      if (!SWING_STANCES[stance]) return;
+      state.swingStance = stance;
+      const styles = {
+        power: 'border-rose-400 bg-rose-500/25 text-rose-200',
+        contact: 'border-emerald-400 bg-emerald-500/25 text-emerald-200',
+        bunt: 'border-amber-400 bg-amber-500/25 text-amber-200'
+      };
+      ['power', 'contact', 'bunt'].forEach((k) => {
+        const btn = document.getElementById(`stance-btn-${k}`);
+        if (!btn) return;
+        btn.className = k === stance
+          ? `py-1.5 px-1 rounded-xl text-[11px] font-extrabold border ${styles[k]} transition cursor-pointer`
+          : 'py-1.5 px-1 rounded-xl text-[11px] font-extrabold border border-slate-600 bg-slate-800/70 text-slate-300 transition cursor-pointer';
+      });
+    }
+
+    function showStatcastCard(evKmh, launchDeg, distM) {
+      const card = document.getElementById('statcast-card');
+      const evEl = document.getElementById('sc-ev');
+      const laEl = document.getElementById('sc-la');
+      const dEl = document.getElementById('sc-dist');
+      const stEl = document.getElementById('statcast-streak');
+      if (evEl) evEl.textContent = `${Math.round(evKmh)} km/h`;
+      if (laEl) laEl.textContent = `${Math.round(launchDeg)}°`;
+      if (dEl) dEl.textContent = `${Math.round(distM)} m`;
+      if (stEl) {
+        if (state.stats.hitStreak >= 2) {
+          stEl.textContent = `🔥 ${state.stats.hitStreak} 連安`;
+          stEl.classList.remove('hidden');
+        } else {
+          stEl.classList.add('hidden');
+        }
+      }
+      if (card) {
+        card.classList.add('show');
+        if (state.statcastTimer) clearTimeout(state.statcastTimer);
+        state.statcastTimer = setTimeout(() => card.classList.remove('show'), 4200);
+      }
+    }
+
+    function updateStatsUI() {
+      const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+      setTxt('stat-hits', String(state.stats.hits));
+      setTxt('stat-hrs', String(state.stats.hrs));
+      setTxt('stat-ks', String(state.stats.ks));
+      setTxt('stat-max-ev', `${Math.round(state.stats.maxEv)} km/h`);
+      setTxt('stat-max-hr', `${Math.round(state.stats.maxHrDist)} m`);
+      setTxt('stat-streak', `${state.stats.hitStreak} 連安`);
+      setTxt('stat-best-streak', `${state.stats.bestStreak} 連安`);
+
+      const listEl = document.getElementById('stats-lineup-list');
+      if (listEl) {
+        const team = state.isTop ? LINEUPS.away : LINEUPS.home;
+        const curIdx = state.isTop ? state.awayBatterIdx : state.homeBatterIdx;
+        listEl.innerHTML = team.map((b, i) => `
+          <div class="flex items-center justify-between px-2 py-1 rounded-lg ${i === curIdx ? 'bg-amber-500/20 border border-amber-400/50 text-amber-200 font-extrabold' : 'text-slate-300'}">
+            <span>${i + 1}棒 ${b.name}</span>
+            <span class="text-[10px] text-slate-400">${b.trait}</span>
+          </div>
+        `).join('');
+      }
     }
 
     function updateReticleVisual() {
@@ -1921,283 +2588,6 @@
       if (!btn) return;
       btn.classList.add('btn-flash');
       setTimeout(() => btn.classList.remove('btn-flash'), 140);
-    }
-
-    // =========================================================
-    // 6. 投球、打擊揮棒、盜壘與守備傳球核心流程
-    // =========================================================
-    function startPitch(isPlayerPitching) {
-      if (state.ballState !== 'idle' || state.gameOver || state.transitioningHalfInning) return;
-
-      fielders.forEach((f) => {
-        const homePos = getShiftPosition(f);
-        if (Math.hypot(f.group.position.x - homePos.x, f.group.position.z - homePos.z) > 0.6) {
-          f.group.position.copy(homePos);
-          f.group.lookAt(0, 0.02, 0);
-        }
-      });
-      if (landingMarkerMesh) landingMarkerMesh.visible = false;
-      resetFielderHighlights();
-
-      const p = state.pitchers[state.activePitcherIdx];
-      const diff = DIFFICULTY_PRESETS[state.difficulty] || DIFFICULTY_PRESETS.normal;
-      const tempoMult = TEMPO_MULTIPLIERS[state.pitchTempo] || 1.08;
-
-      let pitchType;
-      let targetNormX;
-      let targetNormY;
-
-      if (isPlayerPitching) {
-        pitchType = PITCH_TYPES[state.selectedPitchIdx];
-        const ctrlSpread = Math.max(0.03, (100 - Math.min(99, p.ctrl + state.trainCtrlBonus * 4)) * 0.005);
-        targetNormX = Math.max(-1.35, Math.min(1.35, -state.aimX + (Math.random() - 0.5) * ctrlSpread));
-        targetNormY = Math.max(-1.35, Math.min(1.35, state.aimY + (Math.random() - 0.5) * ctrlSpread));
-        p.stamina = Math.max(20, p.stamina - 2.2);
-      } else {
-        pitchType = state.derbyMode
-          ? PITCH_TYPES[0]
-          : PITCH_TYPES[Math.floor(Math.random() * PITCH_TYPES.length)];
-        const throwStrike = state.derbyMode || Math.random() < diff.aiStrikeProb || state.balls >= 3;
-        if (throwStrike) {
-          const spread = state.derbyMode ? 0.55 : 0.86;
-          targetNormX = (Math.random() * 2 - 1) * spread;
-          targetNormY = (Math.random() * 2 - 1) * spread;
-        } else {
-          const edgeX = (Math.random() < 0.5 ? -1 : 1) * (1.08 + Math.random() * 0.25);
-          const edgeY = (Math.random() * 2 - 1) * 1.15;
-          if (Math.random() < 0.5) {
-            targetNormX = edgeX;
-            targetNormY = edgeY;
-          } else {
-            targetNormX = (Math.random() * 2 - 1) * 1.12;
-            targetNormY = (Math.random() < 0.5 ? -1 : 1) * (1.08 + Math.random() * 0.22);
-          }
-        }
-      }
-
-      const zoneHalfW = 0.46;
-      const zoneHalfH = 0.48;
-      const zoneCenterY = 1.02;
-
-      const plateX = targetNormX * zoneHalfW;
-      const plateY = zoneCenterY + targetNormY * zoneHalfH;
-      const isStrikeZone = Math.abs(targetNormX) <= 1.0 && Math.abs(targetNormY) <= 1.0;
-
-      const velKmh = Math.round(pitchType.vel + (isPlayerPitching ? p.velBonus + state.trainVelBonus : 0));
-      const basePlateTime = (1.16 + (154 - velKmh) * 0.008) * tempoMult;
-      const totalDuration = basePlateTime * (19.1 / 17.6);
-
-      const readout = document.getElementById('last-pitch-readout');
-      if (readout) {
-        readout.textContent = `${pitchType.short} · ${velKmh} km/h`;
-      }
-
-      const windupPill = document.getElementById('ai-windup-pill');
-      if (windupPill) windupPill.classList.remove('show');
-
-      state.pitchAnimTimer = 0.45;
-      state.ballState = 'pitching';
-      state.pitchData = {
-        pitchType,
-        velKmh,
-        startX: 0.22,
-        startY: 1.72,
-        startZ: -17.6,
-        plateX,
-        plateY,
-        endZ: 1.5,
-        targetNormX,
-        targetNormY,
-        isStrikeZone,
-        isPlayerPitching,
-        breakX: pitchType.breakX * 0.34,
-        breakY: pitchType.breakY * 0.32,
-        elapsed: 0,
-        plateTime: basePlateTime,
-        totalDuration,
-        swung: false,
-        aiDecided: false
-      };
-
-      playSfx('pitch');
-      updateScoreboardUI();
-    }
-
-    function triggerSwing() {
-      if (state.gameOver || state.transitioningHalfInning) return;
-      if (state.phase !== 'batting') return;
-
-      flashActionButton('btn-swing');
-      state.swingAnimTimer = 0.32;
-      playSfx('swing');
-
-      if (state.ballState !== 'pitching' || !state.pitchData) return;
-      const p = state.pitchData;
-      if (p.swung) return;
-
-      p.swung = true;
-
-      const ring = document.getElementById('pitch-landing-ring');
-      if (ring) ring.style.opacity = '0';
-
-      const u = p.elapsed / p.plateTime;
-      const timingError = u - 1.0;
-      const diff = DIFFICULTY_PRESETS[state.difficulty] || DIFFICULTY_PRESETS.normal;
-
-      const dx = state.aimX - p.targetNormX;
-      const dy = state.aimY - p.targetNormY;
-      const dist = Math.hypot(dx, dy);
-
-      const tooEarly = timingError < -(diff.timingWindow + 0.04);
-      const tooLate = timingError > (diff.timingWindow + 0.07);
-      const missedSpot = dist > diff.contactRadius;
-
-      if (tooEarly || tooLate || missedSpot) {
-        let reason = '準心偏掉！';
-        if (tooEarly) reason = '揮棒太早了！等縮圈變綠再揮';
-        else if (tooLate) reason = '揮棒太慢了！提早一點出棒';
-        else if (!p.isStrikeZone) reason = '追打壞球揮空！';
-
-        state.ballState = 'idle';
-        state.pitchData = null;
-        recordStrike('💨 揮棒落空！', reason);
-        return;
-      }
-
-      const timingScore = Math.max(0, 1 - Math.abs(timingError) / (diff.timingWindow + 0.06));
-      const spotScore = Math.max(0, 1 - dist / diff.contactRadius);
-      const quality = Math.min(1, timingScore * 0.56 + spotScore * 0.44);
-
-      if (quality < 0.25 && Math.random() < 0.65) {
-        state.ballState = 'idle';
-        state.pitchData = null;
-        if (state.strikes < 2) state.strikes++;
-        playSfx('crack');
-        showCallout('🟡 界外球！', '擦棒界外，維持打席', 'text-amber-200', 1400);
-        updateScoreboardUI();
-        return;
-      }
-
-      launchBattedBall(quality, timingError, dy, p.plateX, p.plateY, diff.powerMult + state.trainPowBonus * 0.05);
-    }
-
-    function launchBattedBall(quality, timingError, aimDy, contactX, contactY, powerMult = 1.0) {
-      state.pitchData = null;
-
-      const pullBias = Math.max(-1, Math.min(1, -timingError * 4.5 + (Math.random() - 0.5) * 0.65));
-      const sprayAngle = pullBias * 0.68;
-
-      let subType = 'grounder';
-      let speed;
-      let launchDeg;
-
-      // 修正：完美擊球時給予足夠越過 99m / 3.8m 高牆的初速（>= 46 m/s），不再預先寫死 isHomeRun
-      const hrChance = (state.derbyMode ? 0.65 : 0.44) * powerMult;
-      if (quality > 0.78 && Math.random() < hrChance) {
-        subType = 'flyball';
-        speed = Math.max(46.5, (46.5 + Math.random() * 5.0) * Math.min(1.15, Math.max(1.0, powerMult)));
-        launchDeg = 28 + Math.random() * 7;
-      } else if (quality > 0.58) {
-        if (Math.random() < 0.58) {
-          subType = 'linedrive';
-          speed = (31.5 + quality * 9.5) * powerMult;
-          launchDeg = 11 + Math.random() * 8;
-        } else {
-          subType = 'flyball';
-          speed = (30.5 + quality * 8.5) * powerMult;
-          launchDeg = 27 + Math.random() * 13;
-        }
-      } else if (quality > 0.34) {
-        if (Math.random() < 0.52) {
-          subType = 'grounder';
-          speed = (25.5 + quality * 9.0) * powerMult;
-          launchDeg = 2 + Math.random() * 6;
-        } else {
-          subType = 'linedrive';
-          speed = (24.0 + quality * 8.0) * powerMult;
-          launchDeg = 12 + Math.random() * 8;
-        }
-      } else {
-        if (Math.random() < 0.65) {
-          subType = 'grounder';
-          speed = 17.5 + Math.random() * 6.5;
-          launchDeg = 1 + Math.random() * 5;
-        } else {
-          subType = 'flyball';
-          speed = 18.0 + Math.random() * 5.5;
-          launchDeg = 42 + Math.random() * 12;
-        }
-      }
-
-      const rad = (launchDeg * Math.PI) / 180;
-      const horizSpeed = speed * Math.cos(rad);
-      const vx = Math.sin(sprayAngle) * horizSpeed;
-      const vz = -Math.cos(sprayAngle) * horizSpeed;
-      const vy = speed * Math.sin(rad);
-      const startY = Math.max(0.55, contactY || 1.0);
-
-      if (ballMesh) {
-        ballMesh.position.set(contactX || 0, startY, 0);
-      }
-
-      const flightTime = (vy + Math.sqrt(vy * vy + 2 * 14.5 * Math.max(0.1, startY - 0.14))) / 14.5;
-      const rawLandingX = (contactX || 0) + vx * flightTime;
-      const rawLandingZ = vz * flightTime;
-      const clampedLanding = clampToOutfieldStadium(rawLandingX, rawLandingZ, 95.5, -5.0);
-      const landingX = clampedLanding.x;
-      const landingZ = clampedLanding.z;
-      const landingRadial = Math.hypot(landingX, landingZ);
-      const predictedOutfield = (subType === 'flyball' || subType === 'linedrive') && (landingZ < -41.5 || landingRadial > 43.5);
-
-      state.ballState = 'hit';
-      state.queuedThrowBase = null;
-      state.hitData = {
-        vx,
-        vy,
-        vz,
-        prevX: contactX || 0,
-        prevY: startY,
-        prevZ: 0,
-        subType,
-        landingX,
-        landingZ,
-        maxDistance: 0,
-        hitWall: false,
-        bounced: false,
-        fielded: false,
-        fieldedAt: 0,
-        outfieldAssigned: predictedOutfield,
-        outfieldReached: false,
-        elapsed: 0
-      };
-
-      state.batterRunnerActive = true;
-      state.batterRunnerProgress = 0;
-      state.batterRunnerTargetBase = 1;
-      if (batterRunnerMesh) {
-        batterRunnerMesh.visible = true;
-        batterRunnerMesh.position.set(0, 0.02, 0);
-      }
-
-      if (predictedOutfield) {
-        assignNearestFielder(landingX, landingZ, 'outfield', false);
-      } else {
-        const targetX = subType === 'flyball' ? landingX : vx * 0.85;
-        const targetZ = subType === 'flyball' ? landingZ : vz * 0.85;
-        assignNearestFielder(targetX, targetZ, 'infield', false);
-      }
-
-      // 擊球瞬間播放清脆擊球音；全壘打於實際飛越外野牆時再宣告
-      playSfx('crack');
-      const playerIsDefending = !isPlayerBattingNow();
-      if (playerIsDefending && state.phase !== 'auto') {
-        state.fieldingCountdown = state.fieldingMaxTime;
-        updateFieldingButtonsState(false, 1, predictedOutfield);
-        clearQueuedThrowHighlight();
-        setPhase('fielding');
-      } else {
-        setCameraPreset('fielding');
-      }
     }
 
     function clearQueuedThrowHighlight() {
@@ -2431,6 +2821,370 @@
     }
 
     // =========================================================
+    // 6. 投球、打擊揮棒、盜壘與守備傳球核心流程
+    // =========================================================
+    function startPitch(isPlayerPitching, perfectMeter = false) {
+      if (state.ballState !== 'idle' || state.gameOver || state.transitioningHalfInning) return;
+
+      fielders.forEach((f) => {
+        const homePos = getShiftPosition(f);
+        if (Math.hypot(f.group.position.x - homePos.x, f.group.position.z - homePos.z) > 0.6) {
+          f.group.position.copy(homePos);
+          f.group.lookAt(0, 0.02, 0);
+        }
+      });
+      if (landingMarkerMesh) landingMarkerMesh.visible = false;
+      resetFielderHighlights();
+      resetBallTrail();
+
+      const p = state.pitchers[state.activePitcherIdx];
+      const diff = DIFFICULTY_PRESETS[state.difficulty] || DIFFICULTY_PRESETS.normal;
+      const tempoMult = TEMPO_MULTIPLIERS[state.pitchTempo] || 1.08;
+      const pitchFever = isPlayerPitching && state.feverActive;
+      if (pitchFever) {
+        state.feverActive = false;
+        updateFeverUI();
+      }
+
+      let pitchType;
+      let targetNormX;
+      let targetNormY;
+
+      if (isPlayerPitching) {
+        pitchType = PITCH_TYPES[state.selectedPitchIdx];
+        const ctrlSpread = perfectMeter ? 0 : Math.max(0.03, (100 - Math.min(99, p.ctrl + state.trainCtrlBonus * 4)) * 0.005);
+        targetNormX = Math.max(-1.35, Math.min(1.35, -state.aimX + (Math.random() - 0.5) * ctrlSpread));
+        targetNormY = Math.max(-1.35, Math.min(1.35, state.aimY + (Math.random() - 0.5) * ctrlSpread));
+        p.stamina = Math.max(20, p.stamina - 2.2);
+        if (perfectMeter) {
+          showCallout('✨ 完美控球！', '球速 +6 km/h · 控球零誤差', 'text-emerald-300', 1100);
+        }
+      } else {
+        pitchType = state.derbyMode
+          ? PITCH_TYPES[0]
+          : PITCH_TYPES[Math.floor(Math.random() * PITCH_TYPES.length)];
+        const throwStrike = state.derbyMode || Math.random() < diff.aiStrikeProb || state.balls >= 3;
+        if (throwStrike) {
+          const spread = state.derbyMode ? 0.55 : 0.86;
+          targetNormX = (Math.random() * 2 - 1) * spread;
+          targetNormY = (Math.random() * 2 - 1) * spread;
+        } else {
+          const edgeX = (Math.random() < 0.5 ? -1 : 1) * (1.08 + Math.random() * 0.25);
+          const edgeY = (Math.random() * 2 - 1) * 1.15;
+          if (Math.random() < 0.5) {
+            targetNormX = edgeX;
+            targetNormY = edgeY;
+          } else {
+            targetNormX = (Math.random() * 2 - 1) * 1.12;
+            targetNormY = (Math.random() < 0.5 ? -1 : 1) * (1.08 + Math.random() * 0.22);
+          }
+        }
+      }
+
+      const zoneHalfW = 0.46;
+      const zoneHalfH = 0.48;
+      const zoneCenterY = 1.02;
+
+      const plateX = targetNormX * zoneHalfW;
+      const plateY = zoneCenterY + targetNormY * zoneHalfH;
+      const isStrikeZone = Math.abs(targetNormX) <= 1.0 && Math.abs(targetNormY) <= 1.0;
+
+      const velBonusAll = (isPlayerPitching ? p.velBonus + state.trainVelBonus : 0) + (perfectMeter ? 6 : 0) + (pitchFever ? 12 : 0);
+      const velKmh = Math.round(pitchType.vel + velBonusAll);
+      const basePlateTime = (1.16 + (154 - velKmh) * 0.008) * tempoMult;
+      const totalDuration = basePlateTime * (19.1 / 17.6);
+
+      const readout = document.getElementById('last-pitch-readout');
+      if (readout) {
+        readout.textContent = `${pitchFever ? '⚡魔球 ' : ''}${pitchType.short} · ${velKmh} km/h`;
+      }
+
+      const windupPill = document.getElementById('ai-windup-pill');
+      if (windupPill) windupPill.classList.remove('show');
+
+      const breakMult = pitchFever ? 1.65 : 1.0;
+      const trailColor = pitchFever ? 0x38bdf8 : (pitchType.id === 'ff' ? 0xf97316 : pitchType.color);
+
+      state.pitchAnimTimer = 0.45;
+      state.ballState = 'pitching';
+      state.pitchData = {
+        pitchType,
+        velKmh,
+        startX: 0.22,
+        startY: 1.72,
+        startZ: -17.6,
+        plateX,
+        plateY,
+        endZ: 1.5,
+        targetNormX,
+        targetNormY,
+        isStrikeZone,
+        isPlayerPitching,
+        isFeverPitch: pitchFever,
+        trailColor,
+        breakX: pitchType.breakX * 0.34 * breakMult,
+        breakY: pitchType.breakY * 0.32 * breakMult,
+        elapsed: 0,
+        plateTime: basePlateTime,
+        totalDuration,
+        swung: false,
+        aiDecided: false
+      };
+
+      playSfx('pitch');
+      updateScoreboardUI();
+    }
+
+    function beginPitchHold() {
+      if (state.phase !== 'pitching' || state.ballState !== 'idle' || state.pitchHoldActive) return;
+      state.pitchHoldActive = true;
+      state.pitchHoldStartMs = performance.now();
+      state.pitchMeterPos = 0.1;
+      state.pitchMeterDir = 1;
+    }
+
+    function releasePitchHold() {
+      if (!state.pitchHoldActive) return;
+      state.pitchHoldActive = false;
+      const wrap = document.getElementById('pitch-meter-wrap');
+      if (wrap) wrap.classList.remove('show');
+
+      const heldMs = performance.now() - state.pitchHoldStartMs;
+      const perfect = heldMs >= 160 && state.pitchMeterPos >= 0.38 && state.pitchMeterPos <= 0.62;
+      flashActionButton('btn-throw-pitch');
+      startPitch(true, perfect);
+    }
+
+    function triggerSwing() {
+      if (state.gameOver || state.transitioningHalfInning) return;
+      if (state.phase !== 'batting') return;
+
+      flashActionButton('btn-swing');
+      state.swingAnimTimer = 0.32;
+      playSfx('swing');
+
+      if (state.ballState !== 'pitching' || !state.pitchData) return;
+      const p = state.pitchData;
+      if (p.swung) return;
+
+      p.swung = true;
+
+      const ring = document.getElementById('pitch-landing-ring');
+      if (ring) ring.style.opacity = '0';
+
+      const u = p.elapsed / p.plateTime;
+      const timingError = u - 1.0;
+      const diff = DIFFICULTY_PRESETS[state.difficulty] || DIFFICULTY_PRESETS.normal;
+      const stance = SWING_STANCES[state.swingStance] || SWING_STANCES.contact;
+      const batter = getCurrentBatter();
+      const batFever = state.feverActive;
+      if (batFever) {
+        state.feverActive = false;
+        updateFeverUI();
+      }
+
+      const effContactRadius = diff.contactRadius * stance.contactMult * batter.contact * (batFever ? 1.25 : 1.0);
+      const dx = state.aimX - p.targetNormX;
+      const dy = state.aimY - p.targetNormY;
+      const dist = Math.hypot(dx, dy);
+
+      const tooEarly = timingError < -(diff.timingWindow + 0.04);
+      const tooLate = timingError > (diff.timingWindow + 0.07);
+      const missedSpot = dist > effContactRadius;
+
+      if (tooEarly || tooLate || missedSpot) {
+        let reason = '準心偏掉！';
+        if (tooEarly) reason = '揮棒太早了！等縮圈變綠再揮';
+        else if (tooLate) reason = '揮棒太慢了！提早一點出棒';
+        else if (!p.isStrikeZone) reason = '追打壞球揮空！';
+
+        state.ballState = 'idle';
+        state.pitchData = null;
+        resetBallTrail();
+        if (state.derbyMode) {
+          consumeDerbyBall(false, 0);
+          showCallout('💨 揮棒落空！', reason, 'text-rose-300', 1200);
+        } else {
+          recordStrike('💨 揮棒落空！', reason);
+        }
+        return;
+      }
+
+      const timingScore = Math.max(0, 1 - Math.abs(timingError) / (diff.timingWindow + 0.06));
+      const spotScore = Math.max(0, 1 - dist / effContactRadius);
+      const quality = Math.min(1, timingScore * 0.56 + spotScore * 0.44);
+
+      if (quality < 0.25 && state.swingStance !== 'bunt' && Math.random() < 0.65) {
+        state.ballState = 'idle';
+        state.pitchData = null;
+        resetBallTrail();
+        if (state.strikes < 2) state.strikes++;
+        playSfx('crack');
+        showCallout('🟡 界外球！', '擦棒界外，維持打席', 'text-amber-200', 1400);
+        updateScoreboardUI();
+        return;
+      }
+
+      const totalPowerMult = (diff.powerMult + state.trainPowBonus * 0.05) * stance.powerMult * batter.power * (batFever ? 1.35 : 1.0);
+      launchBattedBall(quality, timingError, dy, p.plateX, p.plateY, totalPowerMult, {
+        stance: state.swingStance,
+        isFeverHit: batFever
+      });
+    }
+
+    function launchBattedBall(quality, timingError, aimDy, contactX, contactY, powerMult = 1.0, opts = {}) {
+      state.pitchData = null;
+      resetBallTrail();
+
+      const stance = opts.stance || 'contact';
+      const isFeverHit = Boolean(opts.isFeverHit);
+      const pullBias = Math.max(-1, Math.min(1, -timingError * 4.5 + (Math.random() - 0.5) * 0.65));
+      let sprayAngle = pullBias * 0.68;
+
+      let subType = 'grounder';
+      let speed;
+      let launchDeg;
+      let isPerfectHit = false;
+
+      if (stance === 'bunt') {
+        subType = 'grounder';
+        sprayAngle = (Math.random() < 0.5 ? -1 : 1) * (0.48 + Math.random() * 0.16);
+        speed = 11.5 + Math.random() * 3.2;
+        launchDeg = 2 + Math.random() * 4;
+      } else {
+        const hrChance = (state.derbyMode ? 0.72 : 0.46) * powerMult;
+        if ((quality > 0.76 || isFeverHit) && Math.random() < hrChance) {
+          subType = 'flyball';
+          speed = Math.max(46.8, (46.8 + Math.random() * 5.4) * Math.min(1.22, Math.max(1.0, powerMult)));
+          launchDeg = 28 + Math.random() * 7;
+          isPerfectHit = true;
+        } else if (quality > 0.56) {
+          isPerfectHit = quality > 0.74;
+          if (Math.random() < 0.58) {
+            subType = 'linedrive';
+            speed = (31.5 + quality * 9.5) * powerMult;
+            launchDeg = 11 + Math.random() * 8;
+          } else {
+            subType = 'flyball';
+            speed = (30.5 + quality * 8.5) * powerMult;
+            launchDeg = 27 + Math.random() * 13;
+          }
+        } else if (quality > 0.34) {
+          if (Math.random() < 0.52) {
+            subType = 'grounder';
+            speed = (25.5 + quality * 9.0) * powerMult;
+            launchDeg = 2 + Math.random() * 6;
+          } else {
+            subType = 'linedrive';
+            speed = (24.0 + quality * 8.0) * powerMult;
+            launchDeg = 12 + Math.random() * 8;
+          }
+        } else {
+          if (Math.random() < 0.65) {
+            subType = 'grounder';
+            speed = 17.5 + Math.random() * 6.5;
+            launchDeg = 1 + Math.random() * 5;
+          } else {
+            subType = 'flyball';
+            speed = 18.0 + Math.random() * 5.5;
+            launchDeg = 42 + Math.random() * 12;
+          }
+        }
+      }
+
+      const rad = (launchDeg * Math.PI) / 180;
+      const horizSpeed = speed * Math.cos(rad);
+      const vx = Math.sin(sprayAngle) * horizSpeed;
+      const vz = -Math.cos(sprayAngle) * horizSpeed;
+      const vy = speed * Math.sin(rad);
+      const startY = Math.max(0.55, contactY || 1.0);
+
+      // Statcast 擊球數據計算與顯示
+      const evKmh = Math.min(192, speed * 3.45);
+      const flightTime = (vy + Math.sqrt(vy * vy + 2 * 14.5 * Math.max(0.1, startY - 0.14))) / 14.5;
+      const rawLandingX = (contactX || 0) + vx * flightTime;
+      const rawLandingZ = vz * flightTime;
+      const estDist = Math.hypot(rawLandingX, rawLandingZ);
+      if (isPlayerBattingNow() && evKmh > state.stats.maxEv) {
+        state.stats.maxEv = evKmh;
+      }
+      showStatcastCard(evKmh, launchDeg, estDist);
+
+      if (ballMesh) {
+        ballMesh.position.set(contactX || 0, startY, 0);
+      }
+
+      const clampedLanding = clampToOutfieldStadium(rawLandingX, rawLandingZ, 95.5, -5.0);
+      const landingX = clampedLanding.x;
+      const landingZ = clampedLanding.z;
+      const landingRadial = Math.hypot(landingX, landingZ);
+      const predictedOutfield = (subType === 'flyball' || subType === 'linedrive') && (landingZ < -41.5 || landingRadial > 43.5);
+
+      state.ballState = 'hit';
+      state.queuedThrowBase = null;
+      state.hitData = {
+        vx,
+        vy,
+        vz,
+        prevX: contactX || 0,
+        prevY: startY,
+        prevZ: 0,
+        subType,
+        landingX,
+        landingZ,
+        maxDistance: 0,
+        hitWall: false,
+        bounced: false,
+        fielded: false,
+        fieldedAt: 0,
+        outfieldAssigned: predictedOutfield,
+        outfieldReached: false,
+        isFeverHit,
+        trailColor: (isFeverHit || isPerfectHit) ? 0xfacc15 : 0xf8fafc,
+        elapsed: 0
+      };
+
+      state.batterRunnerActive = true;
+      state.batterRunnerProgress = 0;
+      state.batterRunnerTargetBase = 1;
+      if (batterRunnerMesh) {
+        batterRunnerMesh.visible = true;
+        batterRunnerMesh.position.set(0, 0.02, 0);
+      }
+
+      if (predictedOutfield) {
+        assignNearestFielder(landingX, landingZ, 'outfield', false);
+      } else {
+        const targetX = subType === 'flyball' ? landingX : vx * 0.85;
+        const targetZ = subType === 'flyball' ? landingZ : vz * 0.85;
+        assignNearestFielder(targetX, targetZ, 'infield', false);
+      }
+
+      // 爽感回饋：Hitstop、鏡頭微震、黃金火花與音效
+      if (stance === 'bunt') {
+        playSfx('bunt');
+      } else if (isPerfectHit || isFeverHit) {
+        playSfx('perfectCrack');
+        state.hitstopTimer = 0.09;
+        state.camShakeTimer = 0.24;
+        state.camShakeIntensity = 0.28;
+        spawnParticles(new THREE.Vector3(contactX || 0, startY, 0), 22, [0xfacc15, 0xfef08a, 0xf97316], 4, 14, 0.55, 12);
+      } else {
+        playSfx('crack');
+      }
+
+      const playerIsDefending = !isPlayerBattingNow();
+      if (playerIsDefending && state.phase !== 'auto') {
+        state.fieldingCountdown = state.fieldingMaxTime;
+        updateFieldingButtonsState(false, 1, predictedOutfield);
+        clearQueuedThrowHighlight();
+        setPhase('fielding');
+      } else {
+        setCameraPreset('fielding');
+      }
+    }
+
+    // =========================================================
     // 7. 記分、好壞球、出局與換局邏輯
     // =========================================================
     function addRuns(runs) {
@@ -2462,6 +3216,22 @@
       state.strikes = 0;
       addRuns(runs);
 
+      if (isPlayerBattingNow()) {
+        state.stats.hits++;
+        state.stats.hitStreak++;
+        if (state.stats.hitStreak > state.stats.bestStreak) state.stats.bestStreak = state.stats.hitStreak;
+        addFever(basesToAdvance >= 2 ? 45 : 25);
+        if (basesToAdvance >= 4) state.stats.hrs++;
+      }
+
+      if (state.derbyMode) {
+        const distMatch = sub.match(/(\d+)m/);
+        const hrDist = distMatch ? Number(distMatch[1]) : 105;
+        consumeDerbyBall(basesToAdvance >= 4, hrDist);
+      } else {
+        advanceBatterOrder();
+      }
+
       const scoreText = runs > 0 ? `${sub}（進帳 ${runs} 分！）` : sub;
       showCallout(title, scoreText, basesToAdvance >= 2 ? 'text-amber-300' : 'text-emerald-300');
       updateScoreboardUI();
@@ -2469,9 +3239,26 @@
       checkWalkOffOrEnd();
     }
 
+    function consumeDerbyBall(isHR, distM = 0) {
+      if (!state.derbyMode) return;
+      state.derbyBallsLeft = Math.max(0, state.derbyBallsLeft - 1);
+      if (isHR) {
+        state.derbyHRs++;
+        state.derbyTotalDist += distM;
+      }
+      updateScoreboardUI();
+      if (state.derbyBallsLeft <= 0) {
+        const grade = state.derbyHRs >= 7 ? 'S 傳奇重砲' : state.derbyHRs >= 5 ? 'A 全壘打王' : state.derbyHRs >= 3 ? 'B 強打好手' : 'C 潛力新秀';
+        setTimeout(() => {
+          finishGame(`10 球挑戰結束！共轟出 ${state.derbyHRs} 支全壘打 · 總距離 ${Math.round(state.derbyTotalDist)}m · 評級【${grade}】`);
+        }, 1200);
+      }
+    }
+
     function recordBall() {
       state.balls++;
       playSfx('mitt');
+      if (isPlayerBattingNow()) addFever(10);
       if (state.balls >= 4) {
         state.balls = 0;
         state.strikes = 0;
@@ -2485,6 +3272,7 @@
         }
         state.bases[0] = true;
         addRuns(runs);
+        advanceBatterOrder();
         showCallout('🚶 四壞球保送！', runs > 0 ? '滿壘擠回 1 分！' : '打者安全上一壘', 'text-emerald-300');
         checkWalkOffOrEnd();
       } else {
@@ -2496,6 +3284,12 @@
     function recordStrike(title = '🟡 好球！', sub = '') {
       state.strikes++;
       if (state.strikes >= 3) {
+        if (!isPlayerBattingNow()) {
+          state.stats.ks++;
+          addFever(25);
+          flashJumbotron('STRIKEOUT!', 2.0);
+          playSfx('cheer');
+        }
         recordOut('🔥 三振出局！', sub || '打者遭三振出局');
       } else {
         playSfx('mitt');
@@ -2510,25 +3304,29 @@
       state.strikes = 0;
       clearActivePlayState(false);
 
+      if (isPlayerBattingNow()) {
+        state.stats.hitStreak = 0;
+      } else {
+        addFever(20);
+      }
+
+      if (state.derbyMode) {
+        consumeDerbyBall(false, 0);
+        playSfx('out');
+        showCallout(title, sub, 'text-rose-400', 1500);
+        state.outs = 0;
+        updateScoreboardUI();
+        restoreManualPhaseAfterPlay();
+        return;
+      }
+
+      advanceBatterOrder();
       playSfx('out');
       showCallout(title, sub, 'text-rose-400', 1900);
       updateScoreboardUI();
 
       if (state.outs >= 3) {
-        if (state.derbyMode) {
-          // 全壘打練習模式：不攻守交換，重置出局數繼續爽打
-          setTimeout(() => {
-            if (!state.derbyMode || state.gameOver) return;
-            state.outs = 0;
-            state.balls = 0;
-            state.strikes = 0;
-            updateScoreboardUI();
-            showCallout('💥 全壘打練習繼續！', '出局數已重置，繼續挑戰大牆！', 'text-amber-300', 1600);
-            restoreManualPhaseAfterPlay();
-          }, 1250);
-        } else {
-          switchHalfInning();
-        }
+        switchHalfInning();
       } else {
         restoreManualPhaseAfterPlay();
       }
@@ -2601,7 +3399,11 @@
       const awayEl = document.getElementById('gameover-away-score');
       const homeEl = document.getElementById('gameover-home-score');
 
-      if (titleEl) titleEl.textContent = state.awayScore > state.homeScore ? '🦅 赤隼隊獲勝！' : '🔥 藍焰隊獲勝！';
+      if (titleEl) {
+        titleEl.textContent = state.derbyMode
+          ? '💥 全壘打大賽結算'
+          : (state.awayScore > state.homeScore ? '🦅 赤隼隊獲勝！' : '🔥 藍焰隊獲勝！');
+      }
       if (subEl) subEl.textContent = reason;
       if (awayEl) awayEl.textContent = String(state.awayScore);
       if (homeEl) homeEl.textContent = String(state.homeScore);
@@ -2676,6 +3478,9 @@
       state.gameOver = false;
       state.transitioningHalfInning = false;
       state.derbyMode = false;
+      state.derbyBallsLeft = 10;
+      state.derbyHRs = 0;
+      state.derbyTotalDist = 0;
       state.inning = 1;
       state.isTop = true;
       state.awayScore = 0;
@@ -2685,6 +3490,11 @@
       state.outs = 0;
       state.bases = [false, false, false];
       state.autoGame = false;
+      state.fever = 0;
+      state.feverActive = false;
+      state.awayBatterIdx = 0;
+      state.homeBatterIdx = 0;
+      state.stats = { hits: 0, hrs: 0, ks: 0, maxEv: 0, maxHrDist: 0, hitStreak: 0, bestStreak: 0 };
 
       clearActivePlayState(true);
 
@@ -2726,14 +3536,18 @@
         showCallout('🔥 九局突破僵局！', '一二壘有人直接開打！', 'text-rose-400');
       } else if (mode === 'derby') {
         state.derbyMode = true;
+        state.derbyBallsLeft = 10;
+        state.derbyHRs = 0;
+        state.derbyTotalDist = 0;
         setDifficulty('easy');
         setPitchTempo('slow');
+        setSwingStance('power');
         state.playerSide = 'away';
         state.isTop = true;
         syncTeamUniformColors();
         updateScoreboardUI();
         setPhase('batting');
-        showCallout('💥 全壘打練習模式', '輕鬆難度＋慢速好球，盡情開轟！', 'text-amber-300');
+        showCallout('💥 10 球全壘打大賽！', '挑戰 10 球轟炸總距離與 S 級評等！', 'text-amber-300');
       }
     }
 
@@ -2890,16 +3704,17 @@
     }
 
     function switchDrawerTab(tab) {
-      ['match', 'bullpen', 'train'].forEach((k) => {
+      ['match', 'bullpen', 'train', 'stats'].forEach((k) => {
         const panel = document.getElementById(`drawer-tab-${k}`);
         const btn = document.getElementById(`tab-btn-${k}`);
         if (panel) panel.classList.toggle('hidden', k !== tab);
         if (btn) {
           btn.className = k === tab
-            ? 'py-1.5 rounded-xl text-xs font-extrabold bg-amber-500/25 text-amber-300 border border-amber-400/50 cursor-pointer'
-            : 'py-1.5 rounded-xl text-xs font-extrabold text-slate-300 hover:bg-slate-800 cursor-pointer';
+            ? 'py-1.5 rounded-xl text-[11px] font-extrabold bg-amber-500/25 text-amber-300 border border-amber-400/50 cursor-pointer'
+            : 'py-1.5 rounded-xl text-[11px] font-extrabold text-slate-300 hover:bg-slate-800 cursor-pointer';
         }
       });
+      if (tab === 'stats') updateStatsUI();
     }
 
     // 產出乾淨可獨立啟動的 HTML 字串
@@ -2927,6 +3742,10 @@
       if (scoreAway) scoreAway.textContent = '0';
       const scoreHome = clone.querySelector('#score-home');
       if (scoreHome) scoreHome.textContent = '0';
+      const statCard = clone.querySelector('#statcast-card');
+      if (statCard) statCard.classList.remove('show');
+      const derbyBar = clone.querySelector('#derby-hud-bar');
+      if (derbyBar) { derbyBar.classList.add('hidden'); derbyBar.classList.remove('flex'); }
       return '<!DOCTYPE html>\n' + clone.outerHTML;
     }
 
@@ -2984,8 +3803,7 @@
       if (state.phase === 'batting') {
         triggerSwing();
       } else if (state.phase === 'pitching') {
-        flashActionButton('btn-throw-pitch');
-        startPitch(true);
+        beginPitchHold();
       }
     }
 
@@ -3059,6 +3877,10 @@
         }
       }, { capture: true });
 
+      window.addEventListener('pointerup', () => {
+        if (state.pitchHoldActive) releasePitchHold();
+      });
+
       const btnSwing = document.getElementById('btn-swing');
       if (btnSwing) {
         btnSwing.addEventListener('pointerdown', (e) => {
@@ -3073,7 +3895,12 @@
         btnThrowPitch.addEventListener('pointerdown', (e) => {
           e.preventDefault();
           e.stopPropagation();
-          triggerPrimaryAction();
+          beginPitchHold();
+        });
+        btnThrowPitch.addEventListener('pointerup', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          releasePitchHold();
         });
       }
 
@@ -3081,17 +3908,37 @@
         if (!state.started || state.gameOver) return;
         if (e.code === 'Space') {
           e.preventDefault();
+          if (e.repeat) return;
           triggerPrimaryAction();
         } else if (e.key === '1') {
           setRunAggression('safe');
         } else if (e.key === '2') {
           setRunAggression('aggressive');
+        } else if (e.key === '3') {
+          setSwingStance('power');
+        } else if (e.key === '4') {
+          setSwingStance('contact');
+        } else if (e.key === '5') {
+          setSwingStance('bunt');
+        } else if (e.key.toLowerCase() === 'q' || e.key.toLowerCase() === 'e') {
+          const order = ['power', 'contact', 'bunt'];
+          const idx = order.indexOf(state.swingStance);
+          const next = e.key.toLowerCase() === 'q' ? (idx + 2) % 3 : (idx + 1) % 3;
+          setSwingStance(order[next]);
+        } else if (e.key.toLowerCase() === 'f') {
+          activateFever();
         } else if (state.phase === 'fielding') {
           const k = e.key.toLowerCase();
           if (k === 'w') requestFielderThrow('2B');
           else if (k === 'd') requestFielderThrow('1B');
           else if (k === 'a') requestFielderThrow('3B');
           else if (k === 's') requestFielderThrow('HB');
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'Space' && state.pitchHoldActive) {
+          releasePitchHold();
         }
       });
 
@@ -3115,8 +3962,55 @@
 
     function animate(now) {
       requestAnimationFrame(animate);
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+      const rawDt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
       lastFrameTime = now;
+
+      // Hitstop 頓點：咬中甜蜜點時短暫慢動作
+      let dt = rawDt;
+      if (state.hitstopTimer > 0) {
+        state.hitstopTimer = Math.max(0, state.hitstopTimer - rawDt);
+        dt = rawDt * 0.14;
+      }
+
+      // Jumbotron 霓虹橫幅倒數恢復
+      if (state.jumbotronFlashTimer > 0) {
+        state.jumbotronFlashTimer -= rawDt;
+        if (state.jumbotronFlashTimer <= 0) {
+          state.jumbotronBannerText = '';
+          updateJumbotronTexture();
+        }
+      }
+
+      // 投球按住蓄力條游標更新
+      if (state.pitchHoldActive) {
+        const heldMs = now - state.pitchHoldStartMs;
+        if (heldMs >= 160) {
+          const wrap = document.getElementById('pitch-meter-wrap');
+          if (wrap) wrap.classList.add('show');
+          state.pitchMeterPos += state.pitchMeterDir * rawDt * 1.45;
+          if (state.pitchMeterPos >= 1) { state.pitchMeterPos = 1; state.pitchMeterDir = -1; }
+          if (state.pitchMeterPos <= 0) { state.pitchMeterPos = 0; state.pitchMeterDir = 1; }
+          const cur = document.getElementById('pitch-meter-cursor');
+          if (cur) cur.style.left = `${(state.pitchMeterPos * 100).toFixed(1)}%`;
+        }
+      }
+
+      // 3D 火花與煙火粒子更新
+      for (let i = fxParticles.length - 1; i >= 0; i--) {
+        const pt = fxParticles[i];
+        pt.life -= rawDt;
+        if (pt.life <= 0) {
+          scene.remove(pt.mesh);
+          pt.mesh.material.dispose();
+          fxParticles.splice(i, 1);
+          continue;
+        }
+        pt.vy -= pt.gravity * rawDt;
+        pt.mesh.position.x += pt.vx * rawDt;
+        pt.mesh.position.y += pt.vy * rawDt;
+        pt.mesh.position.z += pt.vz * rawDt;
+        pt.mesh.material.opacity = Math.max(0, pt.life / pt.maxLife);
+      }
 
       // 1. AI 自動投球節奏
       if (state.started && !state.gameOver && !state.transitioningHalfInning && state.ballState === 'idle') {
@@ -3139,7 +4033,8 @@
       // 2. 投球飛行物理、進壘縮圈與 AI 打擊決策
       if (state.ballState === 'pitching' && state.pitchData && ballMesh) {
         const p = state.pitchData;
-        p.elapsed += dt;
+        const bulletTime = (!p.isPlayerPitching && state.phase === 'batting' && state.feverActive) ? 0.55 : 1.0;
+        p.elapsed += dt * bulletTime;
         const u = p.elapsed / p.plateTime;
 
         const baseX = p.startX + (p.plateX - p.startX) * u;
@@ -3150,6 +4045,7 @@
         const curY = Math.max(0.18, baseY - p.breakY * curveFactor * 2.2 + Math.sin(Math.min(1, u) * Math.PI) * 0.22);
 
         ballMesh.position.set(curX, curY, z);
+        pushBallTrailPoint(ballMesh.position, p.trailColor || 0xfef08a);
         if (ballShadowMesh) {
           ballShadowMesh.position.set(curX, 0.03, z);
         }
@@ -3193,13 +4089,15 @@
             p.swung = true;
             state.swingAnimTimer = 0.32;
             playSfx('swing');
-            if (Math.random() < diff.aiSwingAcc) {
+            const aiAcc = p.isFeverPitch ? diff.aiSwingAcc * 0.45 : diff.aiSwingAcc;
+            if (Math.random() < aiAcc) {
               const q = 0.28 + Math.random() * 0.62;
               launchBattedBall(q, (Math.random() - 0.5) * 0.16, 0, p.plateX, p.plateY, 0.96);
             } else {
               state.ballState = 'idle';
               state.pitchData = null;
-              recordStrike('💨 AI 揮棒落空！', '精彩配球騙到打者');
+              resetBallTrail();
+              recordStrike('💨 AI 揮棒落空！', p.isFeverPitch ? '魔球極速完全凍結打者！' : '精彩配球騙到打者');
             }
           }
         }
@@ -3241,6 +4139,7 @@
           ballMesh.position.x += h.vx * dt;
           ballMesh.position.y += h.vy * dt;
           ballMesh.position.z += h.vz * dt;
+          pushBallTrailPoint(ballMesh.position, h.trailColor || 0xf8fafc);
 
           const radialDist = Math.hypot(ballMesh.position.x, ballMesh.position.z);
           if (radialDist > h.maxDistance) {
@@ -3280,7 +4179,15 @@
             if (radialDist >= 98.5) {
               if (!h.bounced && ballMesh.position.y > 3.9) {
                 const estDist = Math.round(radialDist + Math.max(6, ballMesh.position.y * 1.4));
+                if (isPlayerBattingNow() && estDist > state.stats.maxHrDist) {
+                  state.stats.maxHrDist = estDist;
+                }
                 playSfx('homerun');
+                playSfx('horn');
+                playSfx('cheer');
+                playSfx('organ');
+                flashJumbotron('HOME RUN!', 3.2);
+                launchHomeRunFireworks();
                 clearActivePlayState(false);
                 advanceRunnersOnHit(4, '🔥 轟出大牆！全壘打！', `飛行距離 ${estDist}m`);
               } else {
@@ -3457,7 +4364,8 @@
 
       // 6. 打者跑壘員沿壘線繞壘動畫
       if (state.batterRunnerActive && batterRunnerMesh) {
-        const runSpeed = state.runAggression === 'aggressive' ? 0.44 : 0.39;
+        const batterSpd = getCurrentBatter().speed || 1.0;
+        const runSpeed = (state.runAggression === 'aggressive' ? 0.44 : 0.39) * batterSpd;
         state.batterRunnerProgress = Math.min(state.batterRunnerTargetBase, state.batterRunnerProgress + runSpeed * dt);
         const prog = state.batterRunnerProgress;
         let fromB = BASE_COORDS.HB;
@@ -3548,15 +4456,22 @@
         }
       }
 
+      // 閒置時球停在投手手套處
       if (state.ballState === 'idle' && ballMesh) {
         ballMesh.position.set(0.22, 1.62, -17.9);
         if (ballShadowMesh) ballShadowMesh.position.set(0.22, 0.03, -17.9);
       }
 
-      // 9. 攝影機平滑過渡與視線更新
+      // 9. 攝影機平滑過渡與視線更新（含微幅震動）
       if (camera && renderer && scene) {
-        camera.position.lerp(camTargetPos, Math.min(1, dt * 5.2));
-        currentLook.lerp(camTargetLook, Math.min(1, dt * 6.0));
+        camera.position.lerp(camTargetPos, Math.min(1, rawDt * 5.2));
+        if (state.camShakeTimer > 0) {
+          state.camShakeTimer = Math.max(0, state.camShakeTimer - rawDt);
+          const mag = state.camShakeIntensity * (state.camShakeTimer / 0.24);
+          camera.position.x += (Math.random() - 0.5) * mag;
+          camera.position.y += (Math.random() - 0.5) * mag;
+        }
+        currentLook.lerp(camTargetLook, Math.min(1, rawDt * 6.0));
         camera.lookAt(currentLook);
         renderer.render(scene, camera);
       }
