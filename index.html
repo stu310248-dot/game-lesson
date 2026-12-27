@@ -595,7 +595,7 @@
       </button>
 
       <div class="hud-glass rounded-xl px-2.5 py-1.5 border border-slate-600/50 max-w-[132px]">
-        <div id="hud-batter-name" class="text-[11px] font-black text-white truncate">1棒 陳晨威</div>
+        <div id="hud-batter-name" class="text-[11px] font-black text-white truncate">1棒 赤隼打者01</div>
         <div id="hud-batter-trait" class="text-[9px] font-bold text-emerald-300 truncate">⚡ 核彈頭腳程</div>
       </div>
     </div>
@@ -660,7 +660,7 @@
     <!-- 投球模式：7 種球路 + 守備佈陣 -->
     <div id="bl-pitching" class="hidden hud-glass rounded-2xl p-2.5 flex flex-col gap-2">
       <div class="flex items-center justify-between text-[11px] font-bold text-slate-300">
-        <span id="hud-pitcher-name" class="text-sky-300">林威廷 (體力 100%)</span>
+        <span id="hud-pitcher-name" class="text-sky-300">投手甲 (體力 100%)</span>
         <span id="hud-pitch-vel" class="text-amber-300">151 km/h</span>
       </div>
       <div id="pitch-type-grid" class="grid grid-cols-4 gap-1"></div>
@@ -960,11 +960,11 @@
         timingWindow: 0.15,
         sweetTiming: 0.075,
         powerMult: 1.0,
-        reactionDelay: 0.22,
-        fielderSpeedMult: 0.98,
-        transferDelay: 0.38,
-        aiStrikeProb: 0.68,
-        aiSwingAcc: 0.68
+        reactionDelay: 0.19,
+        fielderSpeedMult: 1.02,
+        transferDelay: 0.34,
+        aiStrikeProb: 0.70,
+        aiSwingAcc: 0.70
       },
       pro: {
         label: '職棒挑戰',
@@ -995,13 +995,13 @@
     };
 
     const FIELDING_ROSTER = [
-      { code: '1B', label: '一壘手', name: '張家豪', x: 18.2, z: -24.5, isInfield: true, speed: 9.8 },
-      { code: '2B', label: '二壘手', name: '黃冠宇', x: 10.5, z: -34.2, isInfield: true, speed: 10.6 },
-      { code: '3B', label: '三壘手', name: '吳宗憲', x: -18.2, z: -24.5, isInfield: true, speed: 9.9 },
-      { code: 'SS', label: '游擊手', name: '林柏宇', x: -10.5, z: -34.2, isInfield: true, speed: 11.0 },
-      { code: 'LF', label: '左外野手', name: '蘇明哲', x: -34.0, z: -64.0, isInfield: false, speed: 11.4 },
-      { code: 'CF', label: '中外野手', name: '鄭凱文', x: 0.0, z: -74.0, isInfield: false, speed: 12.2 },
-      { code: 'RF', label: '右外野手', name: '王聖傑', x: 34.0, z: -64.0, isInfield: false, speed: 11.4 }
+      { code: '1B', label: '一壘手', name: '守備員一號', x: 18.2, z: -24.5, isInfield: true, speed: 9.8 },
+      { code: '2B', label: '二壘手', name: '守備員二號', x: 10.5, z: -34.2, isInfield: true, speed: 10.6 },
+      { code: '3B', label: '三壘手', name: '守備員三號', x: -18.2, z: -24.5, isInfield: true, speed: 9.9 },
+      { code: 'SS', label: '游擊手', name: '守備員四號', x: -10.5, z: -34.2, isInfield: true, speed: 11.0 },
+      { code: 'LF', label: '左外野手', name: '守備員五號', x: -34.0, z: -64.0, isInfield: false, speed: 11.4 },
+      { code: 'CF', label: '中外野手', name: '守備員六號', x: 0.0, z: -74.0, isInfield: false, speed: 12.2 },
+      { code: 'RF', label: '右外野手', name: '守備員七號', x: 34.0, z: -64.0, isInfield: false, speed: 11.4 }
     ];
 
     const SWING_STANCES = {
@@ -1012,26 +1012,26 @@
 
     const LINEUPS = {
       away: [
-        { name: '陳晨威', trait: '⚡ 核彈頭腳程', power: 0.95, contact: 1.08, speed: 1.16 },
-        { name: '林立',   trait: '🎯 安打製造機', power: 1.04, contact: 1.12, speed: 1.06 },
-        { name: '陳傑憲', trait: '🔥 關鍵先生',   power: 1.06, contact: 1.14, speed: 1.08 },
-        { name: '張育成', trait: '💥 國防部長重砲', power: 1.18, contact: 1.02, speed: 0.98 },
-        { name: '吉力吉撈', trait: '💥 全壘打機器', power: 1.16, contact: 0.96, speed: 0.94 },
-        { name: '朱育賢', trait: '💪 左打長砲',   power: 1.12, contact: 0.98, speed: 0.95 },
-        { name: '江坤宇', trait: '🛡️ 游擊金手套', power: 0.94, contact: 1.10, speed: 1.05 },
-        { name: '林家正', trait: '🧠 沉穩配球',   power: 0.98, contact: 1.04, speed: 0.96 },
-        { name: '岳政華', trait: '⚡ 外野快腿',   power: 0.96, contact: 1.05, speed: 1.12 }
+        { name: '赤隼打者01', trait: '⚡ 核彈頭腳程', power: 0.95, contact: 1.08, speed: 1.16 },
+        { name: '赤隼打者02',   trait: '🎯 安打製造機', power: 1.04, contact: 1.12, speed: 1.06 },
+        { name: '赤隼打者03', trait: '🔥 關鍵先生',   power: 1.06, contact: 1.14, speed: 1.08 },
+        { name: '赤隼打者04', trait: '💥 國防部長重砲', power: 1.18, contact: 1.02, speed: 0.98 },
+        { name: '赤隼打者05', trait: '💥 全壘打機器', power: 1.16, contact: 0.96, speed: 0.94 },
+        { name: '赤隼打者06', trait: '💪 左打長砲',   power: 1.12, contact: 0.98, speed: 0.95 },
+        { name: '赤隼打者07', trait: '🛡️ 游擊金手套', power: 0.94, contact: 1.10, speed: 1.05 },
+        { name: '赤隼打者08', trait: '🧠 沉穩配球',   power: 0.98, contact: 1.04, speed: 0.96 },
+        { name: '赤隼打者09', trait: '⚡ 外野快腿',   power: 0.96, contact: 1.05, speed: 1.12 }
       ],
       home: [
-        { name: '邱智呈', trait: '⚡ 開路先鋒',   power: 0.98, contact: 1.08, speed: 1.14 },
-        { name: '王威晨', trait: '🎯 巧打隊長',   power: 0.96, contact: 1.12, speed: 1.08 },
-        { name: '林安可', trait: '💥 混血重砲',   power: 1.15, contact: 1.02, speed: 1.00 },
-        { name: '許基宏', trait: '💥 中心強打',   power: 1.14, contact: 1.00, speed: 0.94 },
-        { name: '陳子豪', trait: '💥 炸裂重砲',   power: 1.16, contact: 0.98, speed: 0.96 },
-        { name: '曾頌恩', trait: '💪 巨蛋重砲',   power: 1.13, contact: 0.97, speed: 0.98 },
-        { name: '李凱威', trait: '🎯 纏鬥大師',   power: 0.95, contact: 1.12, speed: 1.06 },
-        { name: '戴培峰', trait: '🛡️ 鐵捕強肩',   power: 0.97, contact: 1.03, speed: 0.95 },
-        { name: '郭天信', trait: '⚡ 天威快腿',   power: 0.94, contact: 1.07, speed: 1.15 }
+        { name: '藍焰打者01', trait: '⚡ 開路先鋒',   power: 0.98, contact: 1.08, speed: 1.14 },
+        { name: '藍焰打者02', trait: '🎯 巧打隊長',   power: 0.96, contact: 1.12, speed: 1.08 },
+        { name: '藍焰打者03', trait: '💥 混血重砲',   power: 1.15, contact: 1.02, speed: 1.00 },
+        { name: '藍焰打者04', trait: '💥 中心強打',   power: 1.14, contact: 1.00, speed: 0.94 },
+        { name: '藍焰打者05', trait: '💥 炸裂重砲',   power: 1.16, contact: 0.98, speed: 0.96 },
+        { name: '藍焰打者06', trait: '💪 巨蛋重砲',   power: 1.13, contact: 0.97, speed: 0.98 },
+        { name: '藍焰打者07', trait: '🎯 纏鬥大師',   power: 0.95, contact: 1.12, speed: 1.06 },
+        { name: '藍焰打者08', trait: '🛡️ 鐵捕強肩',   power: 0.97, contact: 1.03, speed: 0.95 },
+        { name: '藍焰打者09', trait: '⚡ 天威快腿',   power: 0.94, contact: 1.07, speed: 1.15 }
       ]
     };
 
@@ -1071,11 +1071,11 @@
       selectedPitchIdx: 0,
       activePitcherIdx: 0,
       pitchers: [
-        { name: '林威廷', role: '王牌先發', velBonus: 2, ctrl: 86, stamina: 100 },
-        { name: '陳冠勳', role: '控球派', velBonus: -3, ctrl: 95, stamina: 100 },
-        { name: '高宇杰', role: '火球男', velBonus: 6, ctrl: 76, stamina: 100 },
-        { name: '江承諺', role: '中繼左投', velBonus: 0, ctrl: 88, stamina: 100 },
-        { name: '曾峻岳', role: '終結者', velBonus: 5, ctrl: 84, stamina: 100 }
+        { name: '投手甲', role: '王牌先發', velBonus: 2, ctrl: 86, stamina: 100 },
+        { name: '投手乙', role: '控球派', velBonus: -3, ctrl: 95, stamina: 100 },
+        { name: '投手丙', role: '火球男', velBonus: 6, ctrl: 76, stamina: 100 },
+        { name: '投手丁', role: '中繼左投', velBonus: 0, ctrl: 88, stamina: 100 },
+        { name: '投手戊', role: '終結者', velBonus: 5, ctrl: 84, stamina: 100 }
       ],
       trainPoints: 3,
       trainVelBonus: 0,
@@ -2066,14 +2066,19 @@
           : (targetZ < -41.5 || Math.hypot(targetX, targetZ) > 43.5);
 
       let bestIdx = -1;
-      let bestDist = Infinity;
+      let bestArrival = Infinity;
 
       fielders.forEach((f, idx) => {
         if (isOutfieldZone && f.isInfield) return;
         if (!isOutfieldZone && !f.isInfield) return;
         const dist = Math.hypot(f.group.position.x - targetX, f.group.position.z - targetZ);
-        if (dist < bestDist) {
-          bestDist = dist;
+        const speed = Math.max(7.5, (f.speed || 9.5) * (f.isInfield ? 1.0 : 1.04));
+        const rolePenalty = isOutfieldZone
+          ? (f.code === 'CF' ? 0 : (f.code === 'LF' || f.code === 'RF' ? 0.12 : 0.3))
+          : (f.code === 'SS' || f.code === '2B' ? 0 : 0.10);
+        const estimatedArrival = dist / speed + rolePenalty;
+        if (estimatedArrival < bestArrival) {
+          bestArrival = estimatedArrival;
           bestIdx = idx;
         }
       });
@@ -2084,7 +2089,8 @@
         const curr = fielders[state.activeFielderIdx];
         if (curr.isInfield === !isOutfieldZone) {
           const currDist = Math.hypot(curr.group.position.x - targetX, curr.group.position.z - targetZ);
-          if (currDist <= bestDist + 3.2) {
+          const currArrival = currDist / Math.max(7.5, curr.speed || 9.5);
+          if (currArrival <= bestArrival + 0.22) {
             bestIdx = state.activeFielderIdx;
           }
         }
@@ -2611,6 +2617,24 @@
       }
     }
 
+    function chooseSmartAITarget(h) {
+      if (!h) return '1B';
+
+      // Ground ball: protect the plate first, then take the force at second for a DP chance.
+      if (!h.outfieldReached) {
+        if (state.outs < 2 && state.bases[2]) return 'HB';
+        if (state.outs < 2 && state.bases[0] && !state.bases[2]) return '2B';
+        if (state.bases[1] && state.outs < 2 && !state.bases[0]) return '3B';
+        return '1B';
+      }
+
+      const hitBases = (h.hitWall || h.maxDistance >= 84) ? 3 : (h.maxDistance >= 62 ? 2 : 1);
+      if (state.bases[2] && state.outs < 2 && hitBases < 3) return 'HB';
+      if (state.bases[1] && hitBases < 3) return '3B';
+      if (hitBases >= 2) return '2B';
+      return '1B';
+    }
+
     function executeFielderThrow(targetBase) {
       if (!state.hitData || state.ballState !== 'hit') return;
       const h = state.hitData;
@@ -2685,19 +2709,25 @@
             advanceRunnersOnHit(1, '⚡ 內野安打！', '打者靠腳程驚險搶上一壘');
           }
         } else if (td.targetBase === '2B' && state.bases[0]) {
-          // 封殺一壘跑者於二壘；若未滿三出局，三壘得分、二壘上三壘、打者上一壘
-          let runs = 0;
-          if (willNotEndInning) {
-            const newBases = [true, false, false];
-            if (state.bases[2]) runs++;
-            if (state.bases[1]) newBases[2] = true;
-            state.bases = newBases;
-            addRuns(runs);
+          // 只有一壘有人且三壘無人時，才嘗試二壘轉一壘雙殺。
+          const canTurnDoublePlay = state.outs < 2 && !state.bases[2] && state.batterRunnerProgress < 0.88;
+          if (canTurnDoublePlay) {
+            state.bases = [false, false, false];
+            recordOut('⚡ 雙殺完成！', '二壘封殺後迅速轉傳一壘，連抓兩個出局數', 1);
+          } else {
+            let runs = 0;
+            if (willNotEndInning) {
+              const newBases = [true, false, false];
+              if (state.bases[2]) runs++;
+              if (state.bases[1]) newBases[2] = true;
+              state.bases = newBases;
+              addRuns(runs);
+            }
+            const sub = runs > 0
+              ? '封殺一壘跑者，打者野選上一壘（三壘趁勢得 1 分！）'
+              : '封殺前位跑者，打者野手選擇上一壘';
+            recordOut('🧤 傳二壘封殺！', sub);
           }
-          const sub = runs > 0
-            ? '封殺一壘跑者，打者野選上一壘（三壘趁勢得 1 分！）'
-            : '封殺前位跑者，打者野手選擇上一壘';
-          recordOut('🧤 傳二壘封殺！', sub);
           checkWalkOffOrEnd();
         } else if (td.targetBase === '3B' && state.bases[1]) {
           // 封殺二壘跑者於三壘；若未滿三出局，三壘得分、一壘上二壘、打者上一壘
@@ -3298,8 +3328,8 @@
       }
     }
 
-    function recordOut(title, sub) {
-      state.outs++;
+    function recordOut(title, sub, extraOuts = 0) {
+      state.outs += 1 + Math.max(0, extraOuts);
       state.balls = 0;
       state.strikes = 0;
       clearActivePlayState(false);
@@ -4315,12 +4345,7 @@
         } else if (state.phase !== 'fielding') {
           const diff = DIFFICULTY_PRESETS[state.difficulty] || DIFFICULTY_PRESETS.normal;
           if (h.elapsed - h.fieldedAt >= diff.transferDelay) {
-            let aiTarget = '1B';
-            if (h.outfieldReached) {
-              if (h.hitWall || h.maxDistance >= 84 || state.bases[1]) aiTarget = '3B';
-              else aiTarget = '2B';
-            }
-            executeFielderThrow(aiTarget);
+            executeFielderThrow(chooseSmartAITarget(h));
           }
         }
       }
@@ -4335,7 +4360,7 @@
         if (state.fieldingCountdown <= 0) {
           const h = state.hitData;
           if (h.fielded) {
-            const autoTarget = state.queuedThrowBase || (h.outfieldReached ? (h.maxDistance >= 84 ? '3B' : '2B') : '1B');
+            const autoTarget = state.queuedThrowBase || chooseSmartAITarget(h);
             executeFielderThrow(autoTarget);
           } else {
             state.fieldingCountdown = 0.6;
