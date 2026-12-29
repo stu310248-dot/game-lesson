@@ -3251,7 +3251,22 @@
       startPitch(true, perfect);
     }
 
-function calculateChaseContactProfile(rawQuality, targetNormX, targetNormY, isStrikeZone) {
+function isFairTerritory(x, z) {
+      const lateral = Math.abs(Number(x) || 0);
+      const depth = Math.max(0, -(Number(z) || 0));
+      // 壘線上的球算界內；保留球半徑級距的微小容差，避免線邊誤判。
+      return depth > 0 && lateral <= depth + 0.2;
+    }
+
+    function calculateSprayAngle(timingError, noiseRoll) {
+      const roll = Math.max(0, Math.min(1, Number(noiseRoll) || 0));
+      const noise = (roll - 0.5) * 0.65;
+      const pullBias = Math.max(-1, Math.min(1, -timingError * 4.5 + noise));
+      // 揮棒過早／過晚時可能拉成界外球；正常擊球方向仍以中外野為中心。
+      return pullBias * 0.94;
+    }
+
+    function calculateChaseContactProfile(rawQuality, targetNormX, targetNormY, isStrikeZone) {
       const quality = Math.max(0, Math.min(1, rawQuality));
       if (isStrikeZone) {
         return { quality, powerMultiplier: 1, popupChance: 0 };
@@ -3389,8 +3404,7 @@ function calculateChaseContactProfile(rawQuality, targetNormX, targetNormY, isSt
       const isChaseSwing = Boolean(opts.isChaseSwing);
       const chasePopupChance = Number(opts.chasePopupChance) || 0;
       let isChasePopup = false;
-      const pullBias = Math.max(-1, Math.min(1, -timingError * 4.5 + (Math.random() - 0.5) * 0.65));
-      let sprayAngle = pullBias * 0.68;
+      let sprayAngle = calculateSprayAngle(timingError, Math.random());
 
       let subType = 'grounder';
       let speed;
@@ -4579,7 +4593,11 @@ function calculateChaseContactProfile(rawQuality, targetNormX, targetNormY, isSt
           if (state.hitData && !h.fielded) {
             // 3-2. 動態物理判定：到達外野牆 (r >= 98.5) 時，未落地且高度 > 3.9m 即為全壘打，否則撞牆反彈成活球長打
             if (radialDist >= 98.5) {
-              if (!h.bounced && ballMesh.position.y > 3.9) {
+              if (!h.bounced && !isFairTerritory(ballMesh.position.x, ballMesh.position.z)) {
+                // 球以飛行狀態越過界外側的外野牆，判定界外而非全壘打。
+                clearActivePlayState(false);
+                recordStrike('⚾ 界外球！', '飛球越過界外側的外野牆，計入好球。');
+              } else if (!h.bounced && ballMesh.position.y > 3.9) {
                 const estDist = Math.round(radialDist + Math.max(6, ballMesh.position.y * 1.4));
                 if (isPlayerBattingNow() && estDist > state.stats.maxHrDist) {
                   state.stats.maxHrDist = estDist;
@@ -4617,17 +4635,23 @@ function calculateChaseContactProfile(rawQuality, targetNormX, targetNormY, isSt
               // 3-3. 落地彈跳與草皮滾動阻力
               if (ballMesh.position.y <= 0.14) {
                 ballMesh.position.y = 0.14;
-                h.bounced = true;
-                if (h.subType === 'flyball') h.subType = 'grounder';
-                if (h.vy < -1.2) {
-                  h.vy = Math.abs(h.vy) * 0.45;
-                  h.vx *= 0.90;
-                  h.vz *= 0.90;
+                if (!h.bounced && !isFairTerritory(ballMesh.position.x, ballMesh.position.z)) {
+                  // 第一次落地在界外區即為界外球；跑者不推進，壘上狀態保留。
+                  clearActivePlayState(false);
+                  recordStrike('⚾ 界外球！', '球第一次落地在界外區，計入好球。');
                 } else {
-                  h.vy = 0;
-                  const rollDrag = Math.pow(0.66, dt);
-                  h.vx *= rollDrag;
-                  h.vz *= rollDrag;
+                  h.bounced = true;
+                  if (h.subType === 'flyball') h.subType = 'grounder';
+                  if (h.vy < -1.2) {
+                    h.vy = Math.abs(h.vy) * 0.45;
+                    h.vx *= 0.90;
+                    h.vz *= 0.90;
+                  } else {
+                    h.vy = 0;
+                    const rollDrag = Math.pow(0.66, dt);
+                    h.vx *= rollDrag;
+                    h.vz *= rollDrag;
+                  }
                 }
               }
 
