@@ -54,10 +54,13 @@ test('只有追打壞球且非短打時才可能產生容易接殺的高飛球',
   assert.equal(shouldCreatePopup(true, 'bunt', 0.2, 0.48), false);
 });
 
-test('打擊準心不再依好壞球位置改變顏色', () => {
-  const reticle = extractFunction('updateReticleVisual');
-  assert.match(reticle, /borderColor = '#38bdf8'/);
-  assert.doesNotMatch(reticle, /inZone|isStrikeZone/);
+test('打擊準心不再依好壞球位置改變顏色，但投球瞄準提示保留', () => {
+  const getColor = new Function(
+    `return (${extractFunction('getAimReticleColor')});`
+  )();
+  assert.equal(getColor('batting', 0, 0), getColor('batting', 1.2, -1.2));
+  assert.equal(getColor('pitching', 0, 0), '#38bdf8');
+  assert.equal(getColor('pitching', 1.2, 0), '#fb923c');
 });
 
 test('進壘縮圈不再直接依好球或壞球切換顏色', () => {
