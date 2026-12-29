@@ -2594,6 +2594,15 @@
       }
     }
 
+    function getAimReticleColor(phase, aimX, aimY) {
+      // 打擊時不以準心顏色提示球是否進入好球帶；投球時保留瞄準輔助。
+      if (phase === 'pitching') {
+        const inZone = Math.abs(aimX) <= 1.0 && Math.abs(aimY) <= 1.0;
+        return inZone ? '#38bdf8' : '#fb923c';
+      }
+      return '#38bdf8';
+    }
+
     function updateReticleVisual() {
       const reticle = document.getElementById('aim-reticle');
       if (!reticle) return;
@@ -2601,8 +2610,7 @@
       const pctY = 50 - state.aimY * 50;
       reticle.style.left = `${pctX}%`;
       reticle.style.top = `${pctY}%`;
-      const inZone = Math.abs(state.aimX) <= 1.0 && Math.abs(state.aimY) <= 1.0;
-      reticle.style.borderColor = inZone ? '#38bdf8' : '#fb923c';
+      reticle.style.borderColor = getAimReticleColor(state.phase, state.aimX, state.aimY);
     }
 
     function flashActionButton(btnId) {
@@ -3133,7 +3141,31 @@
       startPitch(true, perfect);
     }
 
-    function triggerSwing() {
+function calculateChaseContactProfile(rawQuality, targetNormX, targetNormY, isStrikeZone) {
+      const quality = Math.max(0, Math.min(1, rawQuality));
+      if (isStrikeZone) {
+        return { quality, powerMultiplier: 1, popupChance: 0 };
+      }
+
+      // 追打壞球會大幅降低擊球品質；越偏離好球帶，品質懲罰越重。
+      const outsideDistance = Math.max(0, Math.max(
+        Math.abs(targetNormX),
+        Math.abs(targetNormY)
+      ) - 1);
+      const chaseFactor = Math.max(0.40, 0.62 - outsideDistance * 0.45);
+      return {
+        quality: Math.min(0.48, quality * chaseFactor),
+        powerMultiplier: 0.84,
+        popupChance: 0.48
+      };
+    }
+
+    function shouldCreateChasePopup(isChaseSwing, stance, randomRoll, popupChance) {
+      return Boolean(isChaseSwing) && stance !== 'bunt' &&
+        randomRoll < Math.max(0, Math.min(1, popupChance));
+    }
+
+        function triggerSwing() {
       if (state.gameOver || state.transitioningHalfInning) return;
       if (state.phase !== 'batting') return;
 
@@ -3190,9 +3222,17 @@
 
       const timingScore = Math.max(0, 1 - Math.abs(timingError) / (diff.timingWindow + 0.06));
       const spotScore = Math.max(0, 1 - dist / effContactRadius);
-      const quality = Math.min(1, timingScore * 0.56 + spotScore * 0.44);
+      const rawQuality = Math.min(1, timingScore * 0.56 + spotScore * 0.44);
+      const contactProfile = calculateChaseContactProfile(
+        rawQuality,
+        p.targetNormX,
+        p.targetNormY,
+        p.isStrikeZone
+      );
+      const quality = contactProfile.quality;
 
-      if (quality < 0.25 && state.swingStance !== 'bunt' && Math.random() < 0.65) {
+      const foulBallChance = p.isStrikeZone ? 0.65 : 0.25;
+      if (quality < 0.25 && state.swingStance !== 'bunt' && Math.random() < foulBallChance) {
         state.ballState = 'idle';
         state.pitchData = null;
         resetBallTrail();
@@ -3203,10 +3243,14 @@
         return;
       }
 
-      const totalPowerMult = (diff.powerMult + state.trainPowBonus * 0.05) * stance.powerMult * batter.power * (batFever ? 1.35 : 1.0);
+      const totalPowerMult = (diff.powerMult + state.trainPowBonus * 0.05) *
+        stance.powerMult * batter.power * (batFever ? 1.35 : 1.0) *
+        contactProfile.powerMultiplier;
       launchBattedBall(quality, timingError, dy, p.plateX, p.plateY, totalPowerMult, {
         stance: state.swingStance,
-        isFeverHit: batFever
+        isFeverHit: batFever,
+        isChaseSwing: !p.isStrikeZone,
+        chasePopupChance: contactProfile.popupChance
       });
     }
 
@@ -3216,6 +3260,8 @@
 
       const stance = opts.stance || 'contact';
       const isFeverHit = Boolean(opts.isFeverHit);
+      const isChaseSwing = Boolean(opts.isChaseSwing);
+      const chasePopupChance = Number(opts.chasePopupChance) || 0;
       const pullBias = Math.max(-1, Math.min(1, -timingError * 4.5 + (Math.random() - 0.5) * 0.65));
       let sprayAngle = pullBias * 0.68;
 
@@ -3229,9 +3275,14 @@
         sprayAngle = (Math.random() < 0.5 ? -1 : 1) * (0.48 + Math.random() * 0.16);
         speed = 11.5 + Math.random() * 3.2;
         launchDeg = 2 + Math.random() * 4;
+      } else if (shouldCreateChasePopup(isChaseSwing, stance, Math.random(), chasePopupChance)) {
+        // 追打壞球時提高內野高飛球比例，讓守備更容易完成接殺。
+        subType = 'flyball';
+        speed = 19.5 + Math.random() * 3.5;
+        launchDeg = 43 + Math.random() * 9;
       } else {
         const hrChance = (state.derbyMode ? 0.72 : 0.46) * powerMult;
-        if ((quality > 0.76 || isFeverHit) && Math.random() < hrChance) {
+        if (!isChaseSwing && (quality > 0.76 || isFeverHit) && Math.random() < hrChance) {
           subType = 'flyball';
           speed = Math.max(46.8, (46.8 + Math.random() * 5.4) * Math.min(1.22, Math.max(1.0, powerMult)));
           launchDeg = 28 + Math.random() * 7;
@@ -4246,14 +4297,12 @@
             ring.style.opacity = u < 1.12 ? '0.92' : '0';
 
             if (inSweetWindow) {
+              // 綠色只代表揮棒時機進入甜蜜點，不代表好球或壞球。
               ring.style.borderColor = '#4ade80';
               ring.style.color = '#4ade80';
               ring.style.boxShadow = '0 0 22px rgba(74, 222, 128, 0.95)';
-            } else if (p.isStrikeZone) {
-              ring.style.borderColor = '#facc15';
-              ring.style.color = '#facc15';
-              ring.style.boxShadow = '0 0 14px rgba(250, 204, 21, 0.7)';
             } else {
+              // 非甜蜜點時，無論好球或壞球都使用同一顏色。
               ring.style.borderColor = '#38bdf8';
               ring.style.color = '#38bdf8';
               ring.style.boxShadow = '0 0 14px rgba(56, 189, 248, 0.7)';
@@ -4293,10 +4342,27 @@
             const aiAcc = p.isFeverPitch ? diff.aiSwingAcc * 0.45 : diff.aiSwingAcc;
             if (Math.random() < aiAcc) {
               const locationQuality = Math.max(0, 1 - Math.hypot(p.targetNormX, p.targetNormY) / (Math.SQRT2 * 1.35));
-              const q = Math.max(0.24, Math.min(0.92,
+              const rawQ = Math.max(0.24, Math.min(0.92,
                 0.26 + Math.random() * 0.48 + locationQuality * 0.16 + (state.strikes === 2 ? 0.04 : 0)
               ));
-              launchBattedBall(q, (Math.random() - 0.5) * 0.16, 0, p.plateX, p.plateY, 0.96);
+              const aiContactProfile = calculateChaseContactProfile(
+                rawQ,
+                p.targetNormX,
+                p.targetNormY,
+                p.isStrikeZone
+              );
+              launchBattedBall(
+                aiContactProfile.quality,
+                (Math.random() - 0.5) * 0.16,
+                0,
+                p.plateX,
+                p.plateY,
+                0.96 * aiContactProfile.powerMultiplier,
+                {
+                  isChaseSwing: !p.isStrikeZone,
+                  chasePopupChance: aiContactProfile.popupChance
+                }
+              );
             } else {
               state.ballState = 'idle';
               state.pitchData = null;
