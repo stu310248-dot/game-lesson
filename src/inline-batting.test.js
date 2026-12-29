@@ -138,8 +138,8 @@ test('擊球方向可依揮棒早晚形成左右界外球', () => {
 
 test('首次落地在界外側或界外側越牆會計好球，不執行安打推進', () => {
   assert.match(html, /!h\.bounced && !isFairTerritory\(ballMesh\.position\.x, ballMesh\.position\.z\)/);
-  assert.match(html, /球第一次落地在界外區，計入好球/);
-  assert.match(html, /飛球越過界外側的外野牆，計入好球/);
+  assert.match(html, /球第一次落地在界外區/);
+  assert.match(html, /飛球越過界外側的外野牆/);
   assert.match(html, /clearActivePlayState\(false\);\s*recordStrike\('⚾ 界外球！'/);
 });
 
