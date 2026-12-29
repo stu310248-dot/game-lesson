@@ -2119,7 +2119,91 @@
       return bestIdx;
     }
 
-    function getInfieldInterceptDest(f, ballPos, h) {
+    function predictAirInterceptPoint(
+      fielderX,
+      fielderZ,
+      ballX,
+      ballY,
+      ballZ,
+      ballVx,
+      ballVy,
+      ballVz,
+      fielderSpeed,
+      catchRadius = 1.5,
+      minCatchHeight = 0.45,
+      maxCatchHeight = 2.45,
+      gravity = 14.5,
+      maxTime = 2.4,
+      step = 0.05
+    ) {
+      const speed = Math.max(0.1, Number(fielderSpeed) || 0.1);
+      const safeStep = Math.max(0.02, Number(step) || 0.05);
+      let bestCandidate = null;
+
+      for (let time = safeStep; time <= maxTime + 1e-9; time += safeStep) {
+        const futureY = ballY + ballVy * time - 0.5 * gravity * time * time;
+        if (futureY < minCatchHeight || futureY > maxCatchHeight) continue;
+
+        const futureX = ballX + ballVx * time;
+        const futureZ = ballZ + ballVz * time;
+        const distance = Math.hypot(futureX - fielderX, futureZ - fielderZ);
+        const reachMargin = speed * time + Math.max(0, catchRadius) - distance;
+        const candidate = {
+          x: futureX,
+          y: futureY,
+          z: futureZ,
+          time,
+          reachable: reachMargin >= 0,
+          reachMargin
+        };
+
+        // 優先追逐第一個可在球通過時進入手套範圍的空中攔截點。
+        if (candidate.reachable) return candidate;
+        // 若來不及接殺，仍朝最接近可攔截條件的飛行路徑移動。
+        if (!bestCandidate || reachMargin > bestCandidate.reachMargin) {
+          bestCandidate = candidate;
+        }
+      }
+
+      return bestCandidate;
+    }
+
+    function getAirborneInterceptDest(f, ballPos, h, moveSpeed) {
+      if (h.bounced || (h.subType !== 'flyball' && h.subType !== 'linedrive')) return null;
+
+      const isFly = h.subType === 'flyball';
+      const catchRadius = getAirCatchRadius(
+        isFly,
+        Boolean(h.isChasePopup),
+        isPlayerBattingNow()
+      );
+      const intercept = predictAirInterceptPoint(
+        f.group.position.x,
+        f.group.position.z,
+        ballPos.x,
+        ballPos.y,
+        ballPos.z,
+        h.vx,
+        h.vy,
+        h.vz,
+        moveSpeed,
+        catchRadius
+      );
+      if (!intercept) return null;
+
+      if (f.isInfield) {
+        return new THREE.Vector3(
+          Math.max(-28, Math.min(28, intercept.x)),
+          0.02,
+          Math.max(-43.5, Math.min(-6.5, intercept.z))
+        );
+      }
+      return clampToOutfieldStadium(intercept.x, intercept.z, 96.5, -20.0);
+    }
+
+    function getInfieldInterceptDest(f, ballPos, h, moveSpeed) {
+      const airDest = getAirborneInterceptDest(f, ballPos, h, moveSpeed);
+      if (airDest) return airDest;
       if (!h.bounced && h.subType === 'flyball') {
         const clampedX = Math.max(-28, Math.min(28, h.landingX));
         const clampedZ = Math.max(-43.5, Math.min(-6.5, h.landingZ));
@@ -2140,7 +2224,9 @@
       return new THREE.Vector3(clampedX, 0.02, clampedZ);
     }
 
-    function getOutfieldInterceptDest(f, ballPos, h) {
+    function getOutfieldInterceptDest(f, ballPos, h, moveSpeed) {
+      const airDest = getAirborneInterceptDest(f, ballPos, h, moveSpeed);
+      if (airDest) return airDest;
       if (!h.bounced && (h.subType === 'flyball' || h.subType === 'linedrive')) {
         return clampToOutfieldStadium(h.landingX, h.landingZ, 96.5, -20.0);
       }
@@ -4714,9 +4800,9 @@ function getFielderThrowArmPose(isThrowing, elapsed, duration) {
         if (fielderReacted && idx === state.activeFielderIdx) {
           moveSpeed = f.speed * (aiDefending ? diff.fielderSpeedMult : 1.12);
           if (f.isInfield) {
-            dest = getInfieldInterceptDest(f, ballMesh.position, state.hitData);
+            dest = getInfieldInterceptDest(f, ballMesh.position, state.hitData, moveSpeed);
           } else {
-            dest = getOutfieldInterceptDest(f, ballMesh.position, state.hitData);
+            dest = getOutfieldInterceptDest(f, ballMesh.position, state.hitData, moveSpeed);
           }
         } else if ((fielderReacted || state.ballState === 'throw') && f.isInfield) {
           moveSpeed = f.speed * 0.85;
