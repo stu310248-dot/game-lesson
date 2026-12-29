@@ -2243,16 +2243,40 @@
       return clampToOutfieldStadium(tx, tz, 96.5, -18.0);
     }
 
+    function calculateOutfieldBackupPoint(
+      baseX, baseZ, targetX, targetZ, chaserX, chaserZ
+    ) {
+      const dx = targetX - chaserX;
+      const dz = targetZ - chaserZ;
+      const length = Math.max(0.001, Math.hypot(dx, dz));
+      const dirX = dx / length;
+      const dirZ = dz / length;
+      const side = baseX >= chaserX ? 1 : -1;
+      const laneX = targetX - dirX * 5.5 - dirZ * 9.5 * side;
+      const laneZ = targetZ - dirZ * 5.5 + dirX * 9.5 * side;
+      return {
+        x: baseX + (laneX - baseX) * 0.48,
+        z: baseZ + (laneZ - baseZ) * 0.48
+      };
+    }
+
     function getOutfieldBackupDest(f, chaser, ballPos, h) {
       const basePos = getShiftPosition(f);
       if (!chaser || chaser.isInfield) return basePos;
-      const targetX = !h.bounced ? h.landingX : ballPos.x;
-      const targetZ = !h.bounced ? h.landingZ : ballPos.z;
+
+      // 空中球以追球手可抵達的攔截點為中心分配補位，避免兩名外野手擠向同一落點。
+      const chaserSpeed = Math.max(7.5, (chaser.speed || 9.5) * 1.04);
+      const airIntercept = getAirborneInterceptDest(chaser, ballPos, h, chaserSpeed);
+      const targetX = airIntercept ? airIntercept.x : (!h.bounced ? h.landingX : ballPos.x);
+      const targetZ = airIntercept ? airIntercept.z : (!h.bounced ? h.landingZ : ballPos.z);
       const distToPlay = Math.hypot(basePos.x - targetX, basePos.z - targetZ);
       if (distToPlay > 55) return basePos;
-      const bx = basePos.x + (targetX - basePos.x) * 0.42;
-      const bz = Math.min(basePos.z, targetZ - 6.5);
-      return clampToOutfieldStadium(bx, bz, 95.5, -36.0);
+
+      const backup = calculateOutfieldBackupPoint(
+        basePos.x, basePos.z, targetX, targetZ,
+        chaser.group.position.x, chaser.group.position.z
+      );
+      return clampToOutfieldStadium(backup.x, backup.z, 95.5, -36.0);
     }
 
     function getDynamicInfieldCoverDest(f, ballPos, chaserCode) {

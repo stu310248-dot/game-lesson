@@ -64,3 +64,24 @@ test('double play remains available with a runner on third and preserves safe ru
   });
   assert.equal(blockedWhenBatterSafe(), false);
 });
+
+
+const calculateOutfieldBackupPoint = new Function(
+  `return (${extractFunction('calculateOutfieldBackupPoint')});`
+)();
+
+test('外野補位會與追球手錯開，形成不同攔截通道', () => {
+  const rightSide = calculateOutfieldBackupPoint(30, -23, 8, -72, 0, -32);
+  const leftSide = calculateOutfieldBackupPoint(-30, -23, 8, -72, 0, -32);
+  assert.ok(Number.isFinite(rightSide.x) && Number.isFinite(rightSide.z));
+  assert.ok(Number.isFinite(leftSide.x) && Number.isFinite(leftSide.z));
+  assert.notEqual(Math.sign(rightSide.x - 8), Math.sign(leftSide.x - 8));
+  assert.ok(Math.hypot(rightSide.x - leftSide.x, rightSide.z - leftSide.z) > 5);
+});
+
+test('外野補位位置會從原守備區平順移動，不會直接跳到攔截點', () => {
+  const point = calculateOutfieldBackupPoint(30, -23, 10, -75, 0, -30);
+  assert.ok(point.x > 10 && point.x < 30);
+  assert.ok(point.z < -23);
+  assert.ok(Math.hypot(point.x - 30, point.z + 23) < 35);
+});
