@@ -2712,8 +2712,16 @@
           // 只有一壘有人且三壘無人時，才嘗試二壘轉一壘雙殺。
           const canTurnDoublePlay = state.outs < 2 && !state.bases[2] && state.batterRunnerProgress < 0.88;
           if (canTurnDoublePlay) {
-            state.bases = [false, false, false];
-            recordOut('⚡ 雙殺完成！', '二壘封殺後迅速轉傳一壘，連抓兩個出局數', 1);
+            // 若原本二壘也有跑者，雙殺時他可趁傳球推進至三壘；不可直接清空所有壘包。
+            const runnerFromSecondAdvances = Boolean(state.bases[1]);
+            state.bases = [false, false, runnerFromSecondAdvances];
+            recordOut(
+              '⚡ 雙殺完成！',
+              runnerFromSecondAdvances
+                ? '二壘封殺後轉傳一壘，二壘跑者趁勢推進三壘'
+                : '二壘封殺後迅速轉傳一壘，連抓兩個出局數',
+              1
+            );
           } else {
             let runs = 0;
             if (willNotEndInning) {
@@ -3171,6 +3179,8 @@
         outfieldReached: false,
         isFeverHit,
         trailColor: (isFeverHit || isPerfectHit) ? 0xfacc15 : 0xf8fafc,
+        // 外野手重新評估攔截者的時間點，避免每一幀都重複計算與閃爍切換。
+        nextFielderRecheckAt: 0,
         elapsed: 0
       };
 
@@ -4267,9 +4277,14 @@
                   const projX = !h.bounced ? h.landingX : ballMesh.position.x + h.vx * 0.45;
                   const projZ = !h.bounced ? h.landingZ : ballMesh.position.z + h.vz * 0.45;
                   assignNearestFielder(projX, projZ, 'outfield', false);
-                } else if (h.bounced) {
-                  const projX = ballMesh.position.x + h.vx * 0.35;
-                  const projZ = ballMesh.position.z + h.vz * 0.35;
+                } else if (h.bounced && h.elapsed >= (h.nextFielderRecheckAt || 0)) {
+                  // 滾地球或撞牆反彈後，每隔一小段時間重新估算攔截點。
+                  // 提前量會隨球速調整，避免守備員只追逐球的舊位置。
+                  h.nextFielderRecheckAt = h.elapsed + 0.22;
+                  const ballSpeed = Math.hypot(h.vx, h.vz);
+                  const leadTime = Math.max(0.12, Math.min(0.34, 0.12 + ballSpeed * 0.006));
+                  const projX = ballMesh.position.x + h.vx * leadTime;
+                  const projZ = ballMesh.position.z + h.vz * leadTime;
                   assignNearestFielder(projX, projZ, 'outfield', true);
                 }
 
