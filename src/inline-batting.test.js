@@ -140,7 +140,7 @@ test('首次落地在界外側或界外側越牆會計好球，不執行安打�
   assert.match(html, /!h\.bounced && !isFairTerritory\(ballMesh\.position\.x, ballMesh\.position\.z\)/);
   assert.match(html, /球第一次落地在界外區/);
   assert.match(html, /飛球越過界外側的外野牆/);
-  assert.match(html, /clearActivePlayState\(false\);\s*recordStrike\('⚾ 界外球！'/);
+  assert.match(html, /clearActivePlayState\(false\);\s*recordFoulBall\(/);
 });
 
 
