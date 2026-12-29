@@ -1077,6 +1077,7 @@
         { name: '投手丁', role: '中繼左投', velBonus: 0, ctrl: 88, stamina: 100 },
         { name: '投手戊', role: '終結者', velBonus: 5, ctrl: 84, stamina: 100 }
       ],
+      aiPitcherStamina: 100,
       trainPoints: 3,
       trainVelBonus: 0,
       trainCtrlBonus: 0,
@@ -2442,12 +2443,21 @@
       const pNameEl = document.getElementById('hud-pitcher-name');
       const pVelEl = document.getElementById('hud-pitch-vel');
       const pt = PITCH_TYPES[state.selectedPitchIdx];
-      if (pNameEl && curP) {
-        pNameEl.textContent = `${curP.name} (體力 ${Math.round(curP.stamina)}%)`;
+      const aiIsPitching = isPlayerBattingNow();
+      if (pNameEl) {
+        pNameEl.textContent = aiIsPitching
+          ? `${`AI 投手 (體力 ${Math.round(state.aiPitcherStamina)}%)`}`
+          : (curP ? `${curP.name} (體力 ${Math.round(curP.stamina)}%)` : '投手');
       }
-      if (pVelEl && pt && curP) {
-        const effVel = Math.round(pt.vel + curP.velBonus + state.trainVelBonus - (100 - curP.stamina) * 0.12);
-        pVelEl.textContent = `${effVel} km/h`;
+      if (pVelEl) {
+        if (state.pitchData) {
+          pVelEl.textContent = `${state.pitchData.velKmh} km/h`;
+        } else if (aiIsPitching) {
+          pVelEl.textContent = 'AI 配球';
+        } else if (pt && curP) {
+          const effVel = Math.round(pt.vel + curP.velBonus + state.trainVelBonus - (100 - curP.stamina) * 0.12);
+          pVelEl.textContent = `${effVel} km/h`;
+        }
       }
 
       updateBatterHUD();
@@ -2888,22 +2898,31 @@
       let targetNormX;
       let targetNormY;
 
+      let fatiguePenalty = 0;
+      let aiFatigue = 0;
+
       if (isPlayerPitching) {
         pitchType = PITCH_TYPES[state.selectedPitchIdx];
         const ctrlSpread = perfectMeter ? 0 : Math.max(0.03, (100 - Math.min(99, p.ctrl + state.trainCtrlBonus * 4)) * 0.005);
         targetNormX = Math.max(-1.35, Math.min(1.35, -state.aimX + (Math.random() - 0.5) * ctrlSpread));
         targetNormY = Math.max(-1.35, Math.min(1.35, state.aimY + (Math.random() - 0.5) * ctrlSpread));
         p.stamina = Math.max(20, p.stamina - 2.2);
+        fatiguePenalty = (100 - p.stamina) * 0.12;
         if (perfectMeter) {
           showCallout('✨ 完美控球！', '球速 +6 km/h · 控球零誤差', 'text-emerald-300', 1100);
         }
       } else {
+        // AI 投手也會消耗體力；疲勞會降低球速與控球穩定度。
+        state.aiPitcherStamina = Math.max(20, state.aiPitcherStamina - 1.65);
+        aiFatigue = 100 - state.aiPitcherStamina;
+        fatiguePenalty = aiFatigue * 0.10;
         pitchType = state.derbyMode
           ? PITCH_TYPES[0]
           : PITCH_TYPES[Math.floor(Math.random() * PITCH_TYPES.length)];
-        const throwStrike = state.derbyMode || Math.random() < diff.aiStrikeProb || state.balls >= 3;
+        const aiStrikeProb = Math.max(0.46, diff.aiStrikeProb - aiFatigue * 0.002);
+        const throwStrike = state.derbyMode || Math.random() < aiStrikeProb || state.balls >= 3;
         if (throwStrike) {
-          const spread = state.derbyMode ? 0.55 : 0.86;
+          const spread = state.derbyMode ? 0.55 : Math.min(0.94, 0.82 + aiFatigue * 0.0014);
           targetNormX = (Math.random() * 2 - 1) * spread;
           targetNormY = (Math.random() * 2 - 1) * spread;
         } else {
@@ -2927,7 +2946,10 @@
       const plateY = zoneCenterY + targetNormY * zoneHalfH;
       const isStrikeZone = Math.abs(targetNormX) <= 1.0 && Math.abs(targetNormY) <= 1.0;
 
-      const velBonusAll = (isPlayerPitching ? p.velBonus + state.trainVelBonus : 0) + (perfectMeter ? 6 : 0) + (pitchFever ? 12 : 0);
+      // HUD 與實際飛行時間共用同一個球速結果，避免顯示值與實際值不一致。
+      const velBonusAll = isPlayerPitching
+        ? p.velBonus + state.trainVelBonus - fatiguePenalty + (perfectMeter ? 6 : 0) + (pitchFever ? 12 : 0)
+        : -fatiguePenalty;
       const velKmh = Math.round(pitchType.vel + velBonusAll);
       const basePlateTime = (1.16 + (154 - velKmh) * 0.008) * tempoMult;
       const totalDuration = basePlateTime * (19.1 / 17.6);
@@ -3530,6 +3552,7 @@
       state.outs = 0;
       state.bases = [false, false, false];
       state.autoGame = false;
+      state.aiPitcherStamina = 100;
       state.fever = 0;
       state.feverActive = false;
       state.awayBatterIdx = 0;
@@ -4124,14 +4147,35 @@
         if (aiIsBatting && !p.aiDecided && u >= 0.94) {
           p.aiDecided = true;
           const diff = DIFFICULTY_PRESETS[state.difficulty] || DIFFICULTY_PRESETS.normal;
-          const willSwing = p.isStrikeZone ? (Math.random() < 0.76) : (Math.random() < 0.24);
+          const absX = Math.abs(p.targetNormX);
+          const absY = Math.abs(p.targetNormY);
+          const zoneCenterScore = Math.max(0, 1 - Math.hypot(absX, absY) / Math.SQRT2);
+          const countModifier =
+            (state.strikes >= 2 ? 0.13 : 0) +
+            (state.balls >= 3 ? 0.07 : 0) -
+            (state.balls === 0 && state.strikes === 0 ? 0.06 : 0);
+          let swingChance;
+          if (p.isStrikeZone) {
+            // 好球帶中央較積極出棒，邊角球則較有耐心；兩好球時提高出棒率。
+            swingChance = Math.max(0.28, Math.min(0.90, 0.44 + zoneCenterScore * 0.31 + countModifier));
+          } else {
+            // 壞球越偏離好球帶越不容易追打，但兩好球時會增加防止三振的追打意願。
+            const outsideDistance = Math.max(0, Math.max(absX, absY) - 1);
+            swingChance = Math.max(0.025, Math.min(0.42,
+              0.10 + (state.strikes >= 2 ? 0.24 : 0) - (state.balls >= 3 ? 0.05 : 0) - outsideDistance * 0.55
+            ));
+          }
+          const willSwing = Math.random() < swingChance;
           if (willSwing) {
             p.swung = true;
             state.swingAnimTimer = 0.32;
             playSfx('swing');
             const aiAcc = p.isFeverPitch ? diff.aiSwingAcc * 0.45 : diff.aiSwingAcc;
             if (Math.random() < aiAcc) {
-              const q = 0.28 + Math.random() * 0.62;
+              const locationQuality = Math.max(0, 1 - Math.hypot(p.targetNormX, p.targetNormY) / (Math.SQRT2 * 1.35));
+              const q = Math.max(0.24, Math.min(0.92,
+                0.26 + Math.random() * 0.48 + locationQuality * 0.16 + (state.strikes === 2 ? 0.04 : 0)
+              ));
               launchBattedBall(q, (Math.random() - 0.5) * 0.16, 0, p.plateX, p.plateY, 0.96);
             } else {
               state.ballState = 'idle';
