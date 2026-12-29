@@ -2594,6 +2594,15 @@
       }
     }
 
+    function getAimReticleColor(phase, aimX, aimY) {
+      // 打擊時不以準心顏色提示球是否進入好球帶；投球時保留瞄準輔助。
+      if (phase === 'pitching') {
+        const inZone = Math.abs(aimX) <= 1.0 && Math.abs(aimY) <= 1.0;
+        return inZone ? '#38bdf8' : '#fb923c';
+      }
+      return '#38bdf8';
+    }
+
     function updateReticleVisual() {
       const reticle = document.getElementById('aim-reticle');
       if (!reticle) return;
@@ -2601,8 +2610,7 @@
       const pctY = 50 - state.aimY * 50;
       reticle.style.left = `${pctX}%`;
       reticle.style.top = `${pctY}%`;
-      // 打擊時準心固定同一顏色，不透露球落在好球帶內外。
-      reticle.style.borderColor = '#38bdf8';
+      reticle.style.borderColor = getAimReticleColor(state.phase, state.aimX, state.aimY);
     }
 
     function flashActionButton(btnId) {
