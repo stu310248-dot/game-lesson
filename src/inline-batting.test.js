@@ -71,3 +71,44 @@ test('進壘縮圈不再直接依好球或壞球切換顏色', () => {
   const markerLogic = html.slice(start, end);
   assert.doesNotMatch(markerLogic, /p\.isStrikeZone/);
 });
+
+
+const getChasePopupTrajectory = new Function(
+  `return (${extractFunction('getChasePopupTrajectory')});`
+)();
+const getAirCatchRadius = new Function(
+  `return (${extractFunction('getAirCatchRadius')});`
+)();
+
+test('追打壞球形成的高飛球會落在較短的內野範圍', () => {
+  const cases = [
+    getChasePopupTrajectory(0, 0),
+    getChasePopupTrajectory(0, 1),
+    getChasePopupTrajectory(1, 0),
+    getChasePopupTrajectory(1, 1)
+  ];
+
+  for (const trajectory of cases) {
+    assert.ok(trajectory.speed >= 16 && trajectory.speed <= 19);
+    assert.ok(trajectory.launchDeg >= 52 && trajectory.launchDeg <= 62);
+    const radians = trajectory.launchDeg * Math.PI / 180;
+    const verticalSpeed = trajectory.speed * Math.sin(radians);
+    const horizontalSpeed = trajectory.speed * Math.cos(radians);
+    const gravity = 14.5;
+    const contactHeight = 1.0;
+    const flightTime = (
+      verticalSpeed +
+      Math.sqrt(verticalSpeed ** 2 + 2 * gravity * (contactHeight - 0.14))
+    ) / gravity;
+    const landingDistance = horizontalSpeed * flightTime;
+    assert.ok(landingDistance >= 14 && landingDistance <= 26);
+  }
+});
+
+test('追打壞球形成的內野高飛球比一般高飛球更容易被接殺', () => {
+  assert.equal(getAirCatchRadius(true, true, true), 2.8);
+  assert.equal(getAirCatchRadius(true, true, false), 3.1);
+  assert.equal(getAirCatchRadius(true, false, true), 1.95);
+  assert.equal(getAirCatchRadius(true, false, false), 2.25);
+  assert.equal(getAirCatchRadius(false, true, true), 1.25);
+});
