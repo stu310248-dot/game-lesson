@@ -3165,6 +3165,22 @@ function calculateChaseContactProfile(rawQuality, targetNormX, targetNormY, isSt
         randomRoll < Math.max(0, Math.min(1, popupChance));
     }
 
+    function getChasePopupTrajectory(speedRoll, angleRoll) {
+      const speedT = Math.max(0, Math.min(1, Number(speedRoll) || 0));
+      const angleT = Math.max(0, Math.min(1, Number(angleRoll) || 0));
+      // 讓追打壞球形成較短、較高的內野飛球，而不是飛成普通外野高飛球。
+      return {
+        speed: 16 + speedT * 3,
+        launchDeg: 52 + angleT * 10
+      };
+    }
+
+    function getAirCatchRadius(isFly, isChasePopup, isPlayerBatting) {
+      if (isFly && isChasePopup) return isPlayerBatting ? 2.8 : 3.1;
+      if (isFly) return isPlayerBatting ? 1.95 : 2.25;
+      return isPlayerBatting ? 1.25 : 1.45;
+    }
+
         function triggerSwing() {
       if (state.gameOver || state.transitioningHalfInning) return;
       if (state.phase !== 'batting') return;
@@ -3262,6 +3278,7 @@ function calculateChaseContactProfile(rawQuality, targetNormX, targetNormY, isSt
       const isFeverHit = Boolean(opts.isFeverHit);
       const isChaseSwing = Boolean(opts.isChaseSwing);
       const chasePopupChance = Number(opts.chasePopupChance) || 0;
+      let isChasePopup = false;
       const pullBias = Math.max(-1, Math.min(1, -timingError * 4.5 + (Math.random() - 0.5) * 0.65));
       let sprayAngle = pullBias * 0.68;
 
@@ -3276,10 +3293,12 @@ function calculateChaseContactProfile(rawQuality, targetNormX, targetNormY, isSt
         speed = 11.5 + Math.random() * 3.2;
         launchDeg = 2 + Math.random() * 4;
       } else if (shouldCreateChasePopup(isChaseSwing, stance, Math.random(), chasePopupChance)) {
-        // 追打壞球時提高內野高飛球比例，讓守備更容易完成接殺。
+        // 追打壞球時形成短距離高飛球，落點留在較容易處理的內野範圍。
+        isChasePopup = true;
         subType = 'flyball';
-        speed = 19.5 + Math.random() * 3.5;
-        launchDeg = 43 + Math.random() * 9;
+        const popupTrajectory = getChasePopupTrajectory(Math.random(), Math.random());
+        speed = popupTrajectory.speed;
+        launchDeg = popupTrajectory.launchDeg;
       } else {
         const hrChance = (state.derbyMode ? 0.72 : 0.46) * powerMult;
         if (!isChaseSwing && (quality > 0.76 || isFeverHit) && Math.random() < hrChance) {
@@ -3369,6 +3388,7 @@ function calculateChaseContactProfile(rawQuality, targetNormX, targetNormY, isSt
         outfieldAssigned: predictedOutfield,
         outfieldReached: false,
         isFeverHit,
+        isChasePopup,
         trailColor: (isFeverHit || isPerfectHit) ? 0xfacc15 : 0xf8fafc,
         // 外野手重新評估攔截者的時間點，避免每一幀都重複計算與閃爍切換。
         nextFielderRecheckAt: 0,
@@ -4431,9 +4451,11 @@ function calculateChaseContactProfile(rawQuality, targetNormX, targetNormY, isSt
               ballMesh.position.z
             );
             const isFly = h.subType === 'flyball';
-            const airCatchRadius = isFly
-              ? (isPlayerBattingNow() ? 1.95 : 2.25)
-              : (isPlayerBattingNow() ? 1.25 : 1.45);
+            const airCatchRadius = getAirCatchRadius(
+              isFly,
+              Boolean(h.isChasePopup),
+              isPlayerBattingNow()
+            );
             const minAirTime = isFly ? 0.48 : 0.42;
 
             if (inCatchHeight && airDist < airCatchRadius && h.elapsed > minAirTime && (isFly || (h.subType === 'linedrive' && airMaxY >= 0.45))) {
