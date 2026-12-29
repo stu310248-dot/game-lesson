@@ -3266,6 +3266,31 @@ function isFairTerritory(x, z) {
       return pullBias * 0.94;
     }
 
+    function getStrikeCountAfterFoul(currentStrikes, isBunt = false) {
+      const strikes = Math.max(0, Math.min(2, Number(currentStrikes) || 0));
+      if (isBunt && strikes === 2) return 3;
+      return Math.min(2, strikes + 1);
+    }
+
+    function recordFoulBall(reason) {
+      const wasBunt = state.swingStance === 'bunt';
+      state.strikes = getStrikeCountAfterFoul(state.strikes, wasBunt);
+      if (state.strikes >= 3) {
+        recordOut('🔥 短打界外三振！', reason || '兩好球後短打界外，計為第三好球');
+        return;
+      }
+      playSfx('mitt');
+      const detail = state.strikes === 2 && !wasBunt
+        ? `${reason || '球落在界外區'}；兩好球後界外球不增加好球數`
+        : `${reason || '球落在界外區'}；目前 ${state.strikes} 好球`;
+      showCallout('⚾ 界外球！', detail, 'text-amber-300', 1400);
+      updateScoreboardUI();
+      if (state.derbyMode) {
+        consumeDerbyBall(false, 0);
+        restoreManualPhaseAfterPlay();
+      }
+    }
+
     function calculateChaseContactProfile(rawQuality, targetNormX, targetNormY, isStrikeZone) {
       const quality = Math.max(0, Math.min(1, rawQuality));
       if (isStrikeZone) {
@@ -4596,7 +4621,7 @@ function isFairTerritory(x, z) {
               if (!h.bounced && !isFairTerritory(ballMesh.position.x, ballMesh.position.z)) {
                 // 球以飛行狀態越過界外側的外野牆，判定界外而非全壘打。
                 clearActivePlayState(false);
-                recordStrike('⚾ 界外球！', '飛球越過界外側的外野牆，計入好球。');
+                recordFoulBall('飛球越過界外側的外野牆。');
               } else if (!h.bounced && ballMesh.position.y > 3.9) {
                 const estDist = Math.round(radialDist + Math.max(6, ballMesh.position.y * 1.4));
                 if (isPlayerBattingNow() && estDist > state.stats.maxHrDist) {
@@ -4638,7 +4663,7 @@ function isFairTerritory(x, z) {
                 if (!h.bounced && !isFairTerritory(ballMesh.position.x, ballMesh.position.z)) {
                   // 第一次落地在界外區即為界外球；跑者不推進，壘上狀態保留。
                   clearActivePlayState(false);
-                  recordStrike('⚾ 界外球！', '球第一次落地在界外區，計入好球。');
+                  recordFoulBall('球第一次落地在界外區。');
                 } else {
                   h.bounced = true;
                   if (h.subType === 'flyball') h.subType = 'grounder';
