@@ -158,7 +158,8 @@ export class MatchEngine {
 
     if (doublePlay && target === 'second' && this.bases[0] && this.outs < 2) {
       this.outs += 2;
-      this.bases = [false, false, runnerOnThird || runnerOnSecond];
+      // 一壘跑者與打者出局；二、三壘原有跑者留在原壘，不可錯誤推進。
+      this.bases = [false, runnerOnSecond, runnerOnThird];
       this.balls = 0;
       this.strikes = 0;
       this.batterNumber += 1;
