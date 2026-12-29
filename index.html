@@ -2632,11 +2632,10 @@
     function chooseSmartAITarget(h) {
       if (!h) return '1B';
 
-      // Ground ball: protect the plate first, then take the force at second for a DP chance.
+      // Ground ball: home is a force only with the bases loaded; otherwise take the lead force at second.
       if (!h.outfieldReached) {
-        if (state.outs < 2 && state.bases[2]) return 'HB';
-        if (state.outs < 2 && state.bases[0] && !state.bases[2]) return '2B';
-        if (state.bases[1] && state.outs < 2 && !state.bases[0]) return '3B';
+        if (state.outs < 2 && state.bases[0] && state.bases[1] && state.bases[2]) return 'HB';
+        if (state.outs < 2 && state.bases[0]) return '2B';
         return '1B';
       }
 
@@ -2645,6 +2644,12 @@
       if (state.bases[1] && hitBases < 3) return '3B';
       if (hitBases >= 2) return '2B';
       return '1B';
+    }
+
+    function canTurnDoublePlay() {
+      return state.outs < 2 &&
+        Boolean(state.bases[0]) &&
+        state.batterRunnerProgress < 0.88;
     }
 
     function executeFielderThrow(targetBase) {
@@ -2722,16 +2727,13 @@
           }
         } else if (td.targetBase === '2B' && state.bases[0]) {
           // 只有一壘有人且三壘無人時，才嘗試二壘轉一壘雙殺。
-          const canTurnDoublePlay = state.outs < 2 && !state.bases[2] && state.batterRunnerProgress < 0.88;
-          if (canTurnDoublePlay) {
-            // 若原本二壘也有跑者，雙殺時他可趁傳球推進至三壘；不可直接清空所有壘包。
-            const runnerFromSecondAdvances = Boolean(state.bases[1]);
-            state.bases = [false, false, runnerFromSecondAdvances];
+          const doublePlayAvailable = canTurnDoublePlay();
+          if (doublePlayAvailable) {
+            // 二壘封殺後轉傳一壘；未被封殺的二、三壘跑者保留原壘位。
+            state.bases = [false, Boolean(state.bases[1]), Boolean(state.bases[2])];
             recordOut(
               '⚡ 雙殺完成！',
-              runnerFromSecondAdvances
-                ? '二壘封殺後轉傳一壘，二壘跑者趁勢推進三壘'
-                : '二壘封殺後迅速轉傳一壘，連抓兩個出局數',
+              '二壘封殺後迅速轉傳一壘，完成雙殺；其他跑者安全留壘',
               1
             );
           } else {
