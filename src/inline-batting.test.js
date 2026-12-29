@@ -112,3 +112,33 @@ test('追打壞球形成的內野高飛球比一般高飛球更容易被接殺',
   assert.equal(getAirCatchRadius(true, false, false), 2.25);
   assert.equal(getAirCatchRadius(false, true, true), 1.25);
 });
+
+
+const isFairTerritory = new Function(
+  `return (${extractFunction('isFairTerritory')});`
+)();
+const calculateSprayAngle = new Function(
+  `return (${extractFunction('calculateSprayAngle')});`
+)();
+
+test('界內線本身算界內，超過左右界線才判定界外', () => {
+  assert.equal(isFairTerritory(0, -12), true);
+  assert.equal(isFairTerritory(12, -12), true);
+  assert.equal(isFairTerritory(-12, -12), true);
+  assert.equal(isFairTerritory(12.5, -12), false);
+  assert.equal(isFairTerritory(-12.5, -12), false);
+});
+
+test('擊球方向可依揮棒早晚形成左右界外球', () => {
+  assert.equal(calculateSprayAngle(0, 0.5), 0);
+  assert.ok(calculateSprayAngle(0.2, 0.5) < -Math.PI / 4);
+  assert.ok(calculateSprayAngle(-0.2, 0.5) > Math.PI / 4);
+  assert.ok(Math.abs(calculateSprayAngle(-1, 1)) <= 0.94);
+});
+
+test('首次落地在界外側或界外側越牆會計好球，不執行安打推進', () => {
+  assert.match(html, /!h\.bounced && !isFairTerritory\(ballMesh\.position\.x, ballMesh\.position\.z\)/);
+  assert.match(html, /球第一次落地在界外區，計入好球/);
+  assert.match(html, /飛球越過界外側的外野牆，計入好球/);
+  assert.match(html, /clearActivePlayState\(false\);\s*recordStrike\('⚾ 界外球！'/);
+});
