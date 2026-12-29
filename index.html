@@ -1078,6 +1078,8 @@
         { name: '投手戊', role: '終結者', velBonus: 5, ctrl: 84, stamina: 100 }
       ],
       aiPitcherStamina: 100,
+      aiLastPitchId: null,
+      aiLastPitchTarget: null,
       trainPoints: 3,
       trainVelBonus: 0,
       trainCtrlBonus: 0,
@@ -2871,6 +2873,129 @@
     // =========================================================
     // 6. 投球、打擊揮棒、盜壘與守備傳球核心流程
     // =========================================================
+    function chooseAIPitchType() {
+      const balls = state.balls;
+      const strikes = state.strikes;
+      const lastId = state.aiLastPitchId;
+
+      // 基礎配球：直球作為主體，搭配滑球、變速、伸卡與其他變化球。
+      const weights = PITCH_TYPES.map((pitch) => {
+        let weight = ({
+          ff: 3.0,
+          sl: 1.75,
+          cb: 1.0,
+          ch: 1.45,
+          sp: 1.35,
+          ct: 1.55,
+          si: 1.7
+        })[pitch.id] || 1;
+
+        // 落後球數時偏向較能搶好球的直球、卡特與伸卡。
+        if (balls >= 2) {
+          if (['ff', 'ct', 'si'].includes(pitch.id)) weight *= 1.28;
+          else weight *= 0.82;
+        }
+
+        // 兩好球時提高滑球、曲球、變速與指叉的使用率。
+        if (strikes >= 2) {
+          if (['sl', 'cb', 'ch', 'sp'].includes(pitch.id)) weight *= 1.38;
+          else weight *= 0.84;
+        } else if (strikes === 1 && ['sl', 'ch', 'sp'].includes(pitch.id)) {
+          weight *= 1.12;
+        }
+
+        // 三壞球時不要過度追求變化，降低不必要的保送風險。
+        if (balls === 3) {
+          if (['ff', 'ct', 'si'].includes(pitch.id)) weight *= 1.25;
+          else weight *= 0.72;
+        }
+
+        // 降低連續兩球完全相同球種的機率，但不完全禁止，避免配球過於可預測。
+        if (pitch.id === lastId) weight *= 0.34;
+        return weight;
+      });
+
+      const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+      let roll = Math.random() * totalWeight;
+      let selected = PITCH_TYPES[PITCH_TYPES.length - 1];
+
+      for (let i = 0; i < PITCH_TYPES.length; i++) {
+        roll -= weights[i];
+        if (roll <= 0) {
+          selected = PITCH_TYPES[i];
+          break;
+        }
+      }
+
+      state.aiLastPitchId = selected.id;
+      return selected;
+    }
+
+    function chooseAIPitchTarget(aiStrikeProb) {
+      const balls = state.balls;
+      const strikes = state.strikes;
+
+      // 落後球數時提高進好球帶的意願；兩好球時適度增加邊角與誘使追打的壞球。
+      let strikeChance = aiStrikeProb;
+      if (balls >= 2 && strikes <= 1) strikeChance += 0.14;
+      if (strikes >= 2) strikeChance -= 0.13;
+      if (balls === 3) strikeChance = 1;
+      strikeChance = Math.max(0.38, Math.min(0.96, strikeChance));
+
+      const aimInZone = state.derbyMode || balls === 3 || Math.random() < strikeChance;
+      let targetNormX;
+      let targetNormY;
+
+      if (aimInZone) {
+        // 3 壞球時挑較安全的中間區域；投手領先時更積極攻擊邊角。
+        let edge;
+        if (balls === 3) {
+          edge = 0.42 + Math.random() * 0.24;
+        } else if (balls >= 2 && strikes <= 1) {
+          edge = 0.48 + Math.random() * 0.30;
+        } else if (strikes >= 2) {
+          edge = 0.78 + Math.random() * 0.18;
+        } else {
+          edge = 0.56 + Math.random() * 0.34;
+        }
+
+        const sign = Math.random() < 0.5 ? -1 : 1;
+        if (Math.random() < 0.5) {
+          targetNormX = sign * edge;
+          targetNormY = (Math.random() - 0.5) * 0.82;
+        } else {
+          targetNormY = sign * edge;
+          targetNormX = (Math.random() - 0.5) * 0.82;
+        }
+      } else {
+        // 兩好球時只把球放在好球帶邊緣外，避免每次都投成完全偏離的壞球。
+        const missMargin = strikes >= 2
+          ? 0.06 + Math.random() * 0.18
+          : 0.12 + Math.random() * 0.22;
+        const sign = Math.random() < 0.5 ? -1 : 1;
+        if (Math.random() < 0.5) {
+          targetNormX = sign * (1 + missMargin);
+          targetNormY = (Math.random() - 0.5) * 0.96;
+        } else {
+          targetNormY = sign * (1 + missMargin);
+          targetNormX = (Math.random() - 0.5) * 0.96;
+        }
+      }
+
+      // 不讓 AI 連續把球投在幾乎相同的位置，增加打者讀球與判斷的價值。
+      const previous = state.aiLastPitchTarget;
+      if (previous && Math.hypot(targetNormX - previous.x, targetNormY - previous.y) < 0.58) {
+        if (Math.abs(targetNormX) >= Math.abs(targetNormY)) {
+          targetNormX = -targetNormX;
+        } else {
+          targetNormY = -targetNormY;
+        }
+      }
+
+      state.aiLastPitchTarget = { x: targetNormX, y: targetNormY };
+      return { targetNormX, targetNormY };
+    }
+
     function startPitch(isPlayerPitching, perfectMeter = false) {
       if (state.ballState !== 'idle' || state.gameOver || state.transitioningHalfInning) return;
 
@@ -2918,24 +3043,11 @@
         fatiguePenalty = aiFatigue * 0.10;
         pitchType = state.derbyMode
           ? PITCH_TYPES[0]
-          : PITCH_TYPES[Math.floor(Math.random() * PITCH_TYPES.length)];
+          : chooseAIPitchType();
         const aiStrikeProb = Math.max(0.46, diff.aiStrikeProb - aiFatigue * 0.002);
-        const throwStrike = state.derbyMode || Math.random() < aiStrikeProb || state.balls >= 3;
-        if (throwStrike) {
-          const spread = state.derbyMode ? 0.55 : Math.min(0.94, 0.82 + aiFatigue * 0.0014);
-          targetNormX = (Math.random() * 2 - 1) * spread;
-          targetNormY = (Math.random() * 2 - 1) * spread;
-        } else {
-          const edgeX = (Math.random() < 0.5 ? -1 : 1) * (1.08 + Math.random() * 0.25);
-          const edgeY = (Math.random() * 2 - 1) * 1.15;
-          if (Math.random() < 0.5) {
-            targetNormX = edgeX;
-            targetNormY = edgeY;
-          } else {
-            targetNormX = (Math.random() * 2 - 1) * 1.12;
-            targetNormY = (Math.random() < 0.5 ? -1 : 1) * (1.08 + Math.random() * 0.22);
-          }
-        }
+        const aiTarget = chooseAIPitchTarget(aiStrikeProb);
+        targetNormX = aiTarget.targetNormX;
+        targetNormY = aiTarget.targetNormY;
       }
 
       const zoneHalfW = 0.46;
@@ -3553,6 +3665,8 @@
       state.bases = [false, false, false];
       state.autoGame = false;
       state.aiPitcherStamina = 100;
+      state.aiLastPitchId = null;
+      state.aiLastPitchTarget = null;
       state.fever = 0;
       state.feverActive = false;
       state.awayBatterIdx = 0;
