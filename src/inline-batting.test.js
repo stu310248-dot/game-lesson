@@ -142,3 +142,15 @@ test('首次落地在界外側或界外側越牆會計好球，不執行安打�
   assert.match(html, /飛球越過界外側的外野牆，計入好球/);
   assert.match(html, /clearActivePlayState\(false\);\s*recordStrike\('⚾ 界外球！'/);
 });
+
+
+const getStrikeCountAfterFoul = new Function(
+  `return (${extractFunction('getStrikeCountAfterFoul')});`
+)();
+
+test('一般界外球在兩好球後不會形成第三好球，短打界外除外', () => {
+  assert.equal(getStrikeCountAfterFoul(0), 1);
+  assert.equal(getStrikeCountAfterFoul(1), 2);
+  assert.equal(getStrikeCountAfterFoul(2), 2);
+  assert.equal(getStrikeCountAfterFoul(2, true), 3);
+});
