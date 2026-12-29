@@ -1420,17 +1420,19 @@
       brim.position.set(0, 1.83, 0.22);
       group.add(brim);
 
-      // 左手（守備手套）
+      // 左手守備手套改用獨立樞軸，讓接球與收球動作能自然擺動
+      const gloveArmPivot = new THREE.Group();
+      gloveArmPivot.position.set(-0.36, 1.44, 0.04);
       const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.62, 8), jerseyMat);
-      leftArm.position.set(-0.37, 1.18, 0.14);
-      leftArm.rotation.x = -0.45;
-      group.add(leftArm);
-
+      leftArm.position.set(0, -0.26, 0.08);
+      leftArm.rotation.x = -0.3;
+      gloveArmPivot.add(leftArm);
       if (hasGlove) {
         const glove = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), gloveMat);
-        glove.position.set(-0.37, 0.94, 0.32);
-        group.add(glove);
+        glove.position.set(0, -0.55, 0.28);
+        gloveArmPivot.add(glove);
       }
+      group.add(gloveArmPivot);
 
       // 右手樞軸（供投球／揮棒動畫）
       const armPivot = new THREE.Group();
@@ -1459,7 +1461,7 @@
         group.add(createBadgeSprite(badgeText));
       }
 
-      return { group, torso, cap, brim, armPivot, batHolder, jerseyMat, capMat };
+      return { group, torso, cap, brim, armPivot, gloveArmPivot, batHolder, jerseyMat, capMat };
     }
 
     function initThreeScene() {
@@ -1828,6 +1830,8 @@
           baseX: cfg.x,
           baseZ: cfg.z,
           group: fm.group,
+          gloveArmPivot: fm.gloveArmPivot,
+          throwArmPivot: fm.armPivot,
           ringMesh
         });
       });
@@ -4589,7 +4593,23 @@
       }
 
       // 7. 9 人守備野手動態移動
-      const isBallInPlay = state.ballState === 'hit' && Boolean(state.hitData);
+function getFielderGlovePose(ballState, isActive, hasFieldedBall, hasReacted) {
+      if (!isActive) return 0;
+      if (ballState === 'throw') return -0.18;
+      if (hasFieldedBall) return -0.78;
+      if (hasReacted) return -0.48;
+      return 0;
+    }
+
+function getFielderThrowArmPose(isThrowing, elapsed, duration) {
+      if (!isThrowing || duration <= 0) return 0;
+      const progress = Math.max(0, Math.min(1, elapsed / duration));
+      if (progress < 0.25) return -0.85 * (progress / 0.25);
+      if (progress < 0.58) return -0.85 + ((progress - 0.25) / 0.33) * 2.05;
+      return 1.2 * (1 - (progress - 0.58) / 0.42);
+    }
+
+          const isBallInPlay = state.ballState === 'hit' && Boolean(state.hitData);
       const diff = DIFFICULTY_PRESETS[state.difficulty] || DIFFICULTY_PRESETS.normal;
       const aiDefending = isPlayerBattingNow();
       const reactionGate = aiDefending ? diff.reactionDelay : 0.14;
@@ -4630,6 +4650,34 @@
           smoothTurnPlayer(f.group, dest.x, dest.z, dt);
         } else {
           smoothTurnPlayer(f.group, 0, 0, dt);
+        }
+
+        // 接球手套：追球時前伸、接到球後收回胸前、傳球時回到準備姿勢
+        if (f.gloveArmPivot) {
+          const hasFieldedBall = idx === state.activeFielderIdx &&
+            Boolean(state.hitData && state.hitData.fielded);
+          const gloveTarget = getFielderGlovePose(
+            state.ballState,
+            idx === state.activeFielderIdx,
+            hasFieldedBall,
+            fielderReacted
+          );
+          f.gloveArmPivot.rotation.z +=
+            (gloveTarget - f.gloveArmPivot.rotation.z) * Math.min(1, dt * 10);
+        }
+
+        // 傳球手臂依傳球進度完成引臂、出手與跟隨動作
+        if (f.throwArmPivot) {
+          const td = state.throwData;
+          const isThrowing = state.ballState === 'throw' &&
+            idx === state.activeFielderIdx && Boolean(td);
+          const throwArmTarget = getFielderThrowArmPose(
+            isThrowing,
+            td ? td.elapsed : 0,
+            td ? td.duration : 0
+          );
+          f.throwArmPivot.rotation.x +=
+            (throwArmTarget - f.throwArmPivot.rotation.x) * Math.min(1, dt * 14);
         }
       });
 
